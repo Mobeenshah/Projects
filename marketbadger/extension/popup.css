@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; --bg: light-dark(#fff, #120d0b); --ink: light-dark(#111, #f6f1ee); --soft: light-dark(#5b5654, #b8aeaa); --hot: #ff4a1c; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; width: 360px; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+header { display: flex; gap: 10px; align-items: center; background: #111; color: #fff; padding: 10px 16px; font-size: 16px; }
+main { padding: 14px 16px; }
+p { margin: 0 0 10px; }
+h1 { font: 800 40px/1 'Arial Narrow', system-ui, sans-serif; margin: 4px 0 8px; }
+ul { margin: 0 0 14px; padding-left: 18px; }
+li { margin-bottom: 5px; }
+form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; margin-bottom: 14px; }
+label { display: grid; gap: 3px; font-size: 13px; }
+.wide { grid-column: 1 / -1; }
+.tick { grid-template-columns: 18px 1fr; align-items: center; gap: 8px; font-size: 14px; }
+input, select { font: inherit; font-size: 14px; width: 100%; height: 34px; padding: 0 8px; border: 1px solid var(--soft); border-radius: 5px; background: var(--bg); color: var(--ink); }
+.tick input { width: 18px; height: 18px; accent-color: var(--hot); }
+button { font: 600 14px system-ui, sans-serif; width: 100%; min-height: 40px; margin-bottom: 8px; border: 1px solid var(--ink); border-radius: 5px; background: var(--ink); color: var(--bg); cursor: pointer; }
+.quiet { background: none; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 1px; }
+.note { font-size: 13px; color: var(--soft); margin: 6px 0 0; }

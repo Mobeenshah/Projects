@@ -1,0 +1,17 @@
+{
+  "name": "marketbadger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Product research for Amazon sellers that answers one question: should YOU buy this, with YOUR budget?",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test test/*.test.js",
+    "build": "node scripts/build.js",
+    "test:extension": "node scripts/check-extension.cjs",
+    "prestart": "node scripts/build.js"
+  }
+}

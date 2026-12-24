@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MarketBadger</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><img src="icons/48.png" width="24" height="24" alt=""><b>MarketBadger</b></header>
+<main>
+  <p id="page" role="status">Reading the page…</p>
+  <button id="add" type="button" hidden>Add this product to my list</button>
+  <div id="tool" hidden>
+    <h1 id="verdict"></h1>
+    <p id="odds"></p>
+    <ul id="reasons"></ul>
+    <form id="form" autocomplete="off">
+      <label>Selling price, $<input id="price" type="number" min="0" step="0.01"></label>
+      <label>Landed cost, $<input id="landed" type="number" min="0" step="0.01"></label>
+      <label>Budget, $<input id="budget" type="number" min="0" step="1"></label>
+      <label>First order, units<input id="firstOrder" type="number" min="1" step="1"></label>
+      <label>Length, in<input id="length" type="number" min="0" step="0.1"></label>
+      <label>Width, in<input id="width" type="number" min="0" step="0.1"></label>
+      <label>Height, in<input id="height" type="number" min="0" step="0.1"></label>
+      <label>Weight, lb<input id="weight" type="number" min="0" step="0.01"></label>
+      <label class="wide">Category<select id="category"></select></label>
+      <label class="wide tick"><input id="landedIsQuote" type="checkbox"> Landed cost is a written quote</label>
+    </form>
+    <button id="open" type="button">Open the full analysis</button>
+    <button id="clear" type="button" class="quiet" hidden>Empty my list</button>
+  </div>
+  <p class="note">Everything is worked out on this computer. Nothing is sent anywhere until you open the full analysis.</p>
+</main>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

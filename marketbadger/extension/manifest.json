@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "MarketBadger",
+  "version": "0.1.0",
+  "description": "Checks the Amazon search page you have open against your own budget. Reads only when you click.",
+  "minimum_chrome_version": "111",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_title": "MarketBadger", "default_popup": "popup.html" },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

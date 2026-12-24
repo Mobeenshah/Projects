@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarketBadger</title>
+<meta name="claude:search" content="MarketBadger is a product research calculator for Amazon sellers. Enter a selling price, supplier cost, budget and the competing listings; it plays out the first year and answers Dig in, Needs proof or Leave it, with reasons and what would change the answer. Black, white and orange-red, with a large cash chart. An alternative to Jungle Scout or an FBA profit calculator.">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <b class="logo"><svg viewBox="12 10 40 46" width="26" height="30" aria-hidden="true"><path d="M32 11c13 0 20 9 20 20 0 9-9 24-20 24S12 40 12 31c0-11 7-20 20-20z" fill="#fff"/><path d="M19 15c5-3 8 0 8 6l-1 17c0 4-4 8-7 6-4-4-7-9-7-13 0-7 3-13 7-16zM45 15c-5-3-8 0-8 6l1 17c0 4 4 8 7 6 4-4 7-9 7-13 0-7-3-13-7-16z" fill="#ff4a1c"/><path d="M27 47h10l-5 6z" fill="#111"/></svg><span>MarketBadger</span></b>
+    <span id="mini" aria-hidden="true"></span>
+    <nav><a href="#listings">Listings</a><a href="#journal">Journal</a></nav>
+  </div>
+</header>
+
+<main>
+<section class="hero in" aria-label="Verdict">
+  <div class="say">
+    <p id="sampleNote" hidden>Sample idea with made-up figures. <button class="link" id="blank" type="button">Start with your own</button></p>
+    <p id="ideaTitle"></p>
+    <h1 id="verdict" aria-live="polite"></h1>
+    <p id="lead"></p>
+    <div id="facts"></div>
+  </div>
+  <figure>
+    <figcaption>Cash in the bank, month by month</figcaption>
+    <div class="plot"><svg id="chart" role="img" aria-label="Cash in the bank over the first year"></svg><div id="tip" hidden></div></div>
+    <details><summary>Show as a table</summary><div class="scroll"><table id="cashTable"><thead><tr><th>Month</th><th>Bad year</th><th>Middle</th><th>Good year</th></tr></thead><tbody></tbody></table></div></details>
+  </figure>
+</section>
+
+<section class="in two">
+  <div>
+    <h2>Why</h2>
+    <ul id="reasons"></ul>
+    <div id="flipBox"><h3>What would turn it into “Dig in”</h3><div id="flips"></div></div>
+  </div>
+  <div>
+    <h2 id="moneyHead">Where the money goes</h2>
+    <div id="money"></div>
+  </div>
+</section>
+
+<section class="band">
+  <form class="in" id="form" autocomplete="off">
+    <h2>Your idea</h2>
+    <div class="fields">
+      <label class="wide">Product idea<input id="name" type="text" maxlength="80"></label>
+      <label>Selling price, $<input id="price" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Landed cost per unit, $<input id="landed" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Total budget, $<input id="budget" type="number" inputmode="decimal" min="0" step="1"></label>
+      <label>First order, units<input id="firstOrder" type="number" inputmode="numeric" min="1" step="1"></label>
+      <label class="wide">Category<select id="category"></select></label>
+      <label>Packed length, in<input id="length" type="number" inputmode="decimal" min="0" step="0.1"></label>
+      <label>Packed width, in<input id="width" type="number" inputmode="decimal" min="0" step="0.1"></label>
+      <label>Packed height, in<input id="height" type="number" inputmode="decimal" min="0" step="0.1"></label>
+      <label>Packed weight, lb<input id="weight" type="number" inputmode="decimal" min="0" step="0.01"></label>
+    </div>
+    <label class="tick"><input id="landedIsQuote" type="checkbox"> My landed cost comes from a written supplier quote, with freight and duty included</label>
+    <details>
+      <summary>Assumptions you can change</summary>
+      <div class="fields">
+        <label>Setup cost, $<input id="setupCost" type="number" inputmode="decimal" min="0" step="1"></label>
+        <label>Months until in stock<select id="leadMonths"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+        <label>Units returned, %<input id="returnPct" type="number" inputmode="decimal" min="0" max="90" step="0.5"></label>
+        <label>Inbound placement per unit, $<input id="placementFee" type="number" inputmode="decimal" min="0" step="0.01"></label>
+        <label>Typical cost per ad click, $<input id="cpcMid" type="number" inputmode="decimal" min="0.01" step="0.01"></label>
+        <label>Typical ad clicks that buy, %<input id="cvrMid" type="number" inputmode="decimal" min="0.1" max="100" step="0.1"></label>
+        <label>Your own monthly sales, low<input id="ownLow" type="number" inputmode="decimal" min="0" step="1" placeholder="from listings"></label>
+        <label>Your own monthly sales, high<input id="ownHigh" type="number" inputmode="decimal" min="0" step="1" placeholder="from listings"></label>
+      </div>
+      <p class="note">Ad figures start at the median of 90 Amazon businesses over the 12 months to November 2026. Samples, photos and design make up the setup cost. Amazon fees use the 2027 US rate card; clothing, dangerous goods, oversize items and holiday peak rates are not covered.</p>
+    </details>
+  </form>
+</section>
+
+<section class="in" id="listings">
+  <h2>Listings you would compete with</h2>
+  <p id="nicheLine"></p>
+  <form id="lookup" hidden>
+    <label>Search Amazon by keyword or ASIN<input id="term" type="search" maxlength="100"></label>
+    <button type="submit">Look up</button>
+  </form>
+  <p id="lookupNote" role="status"></p>
+  <div class="rowhead" aria-hidden="true"><span>Product</span><span>Price, $</span><span>Reviews</span><span>Bought past month</span><span></span></div>
+  <div id="rows"></div>
+  <div class="actions"><button id="addRow" type="button">Add a listing</button><button id="clearRows" type="button" class="quiet">Remove all</button></div>
+  <p class="note">Copy the figure from Amazon’s “2K+ bought in past month” badge as 2K. Leave it empty if there is no badge. A badge is a minimum, so it is read as a range.</p>
+</section>
+
+<section class="dark" id="journal">
+  <div class="in">
+    <h2>Decision journal</h2>
+    <p id="record"></p>
+    <div class="actions"><button id="save" type="button">Save this decision</button><button id="copy" type="button" class="quiet">Copy journal</button></div>
+    <p id="journalNote" role="status"></p>
+    <div id="entries"></div>
+  </div>
+</section>
+</main>
+
+<footer class="in">
+  <p>The percentages count simulated launches under the assumptions above. They have not been checked against real launches yet, and they are not financial advice. MarketBadger is not connected with or endorsed by Amazon.</p>
+</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
