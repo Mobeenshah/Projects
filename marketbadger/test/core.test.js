@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded } from '../core/index.js';
+import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded, MARKETS, marketOf, moneyFor, fromMetric } from '../core/index.js';
 
 const box = (length, width, height, weight) => ({ length, width, height, weight });
 
@@ -106,4 +106,39 @@ test('the highest workable cost gets a green light, and a clearly higher one doe
   assert.equal(maxLanded({ ...idea, price: 6 }), null, 'fees eat the whole price');
   assert.equal(maxLanded({ ...idea, budget: 900 }), null, 'setup alone costs more');
   assert.equal(maxLanded({ ...idea, listings: [] }), null, 'no evidence');
+});
+
+test('Canadian fees match Amazon.ca’s own examples and 2027 table', () => {
+  const ca = (price, pkg) => { const { tier, fee } = fulfilmentFee(price, pkg, 'Home & Kitchen', 'CA'); return [tier, fee]; };
+  const withSurcharge = (n) => Math.round(n * 1.035 * 100) / 100;
+  // Amazon's examples: a DVD at 81 g is 4.53, a yoga mat billed at 10 kg is 24.78, both before the surcharge.
+  assert.deepEqual(ca(20, box(19, 14, 1, 0.081)), ['Small standard', withSurcharge(4.53)]);
+  assert.deepEqual(ca(40, box(80, 25, 25, 2)), ['Small bulky', withSurcharge(24.78)]);
+  assert.deepEqual(ca(30, box(25, 18, 4, 0.3)), ['Large standard', withSurcharge(6.83)]); // 360 g by volume
+  assert.deepEqual(ca(30, box(30, 20, 5, 2)), ['Large standard', withSurcharge(10.47 + 0.09 * 5)]);
+  assert.deepEqual(ca(13.99, box(19, 14, 1, 0.081)), ['Small standard', withSurcharge(3.73)]);
+  assert.throws(() => ca(30, box(160, 90, 90, 20)), /oversize/);
+  assert.equal(referralFee(15, 'Baby Products', 'CA'), 1.2);
+  assert.equal(referralFee(300, 'Furniture', 'CA'), 42.5);
+  assert.equal(referralFee(1, 'Home & Kitchen', 'CA'), 0.4);
+});
+
+test('a store without a rate card asks for its fee, then works, and takes the tax out of the price', () => {
+  const uk = { ...idea, market: 'GB', budget: 8000 };
+  assert.match(problem(uk), /fulfilment fee/);
+  const fees = { fulfilment: 3.5, referral: 0.15, tax: 0.2 };
+  const r = judge({ ...uk, fees });
+  assert.ok(Math.abs(r.unit.tax - 39.99 / 6) < 1e-9); // includes a sixth of tax at 20%
+  assert.ok(maxLanded({ ...uk, fees }) < maxLanded({ ...uk, fees: { ...fees, tax: 0 } }));
+  assert.match(judge({ ...uk, fees, price: 12, landed: 9 }).reasons[0].text, /£/);
+  assert.match(problem({ ...uk, fees: { ...fees, tax: NaN } }), /sales tax/);
+});
+
+test('stores, money and units', () => {
+  assert.equal(Object.keys(MARKETS).length, 23);
+  assert.equal(marketOf('www.amazon.ca'), 'CA');
+  assert.equal(marketOf('www.amazon.ca.example.com'), null);
+  assert.deepEqual([moneyFor('CA').exact(36.6), moneyFor('JP').exact(1060), moneyFor('DE').short(3712), moneyFor().whole(-5.2)], ['$36.60', '¥1,060', '€3.7K', '−$5']);
+  assert.deepEqual(fromMetric({ length: 30.48, width: 20.32, height: 10.16, weight: 0.68 }), { length: 12, width: 8, height: 4, weight: 1.5 });
+  for (const m of Object.keys(MARKETS)) assert.ok(maxLanded({ ...idea, market: m, pkg: m === 'US' ? idea.pkg : box(25, 18, 8, 0.45), price: 40 * MARKETS[m].fx, budget: 9000 * MARKETS[m].fx, fees: ['US', 'CA'].includes(m) ? undefined : { fulfilment: 4 * MARKETS[m].fx, referral: 0.15, tax: 0.2 } }) > 0, m);
 });

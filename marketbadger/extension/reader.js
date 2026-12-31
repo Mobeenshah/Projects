@@ -2,20 +2,35 @@
 // sends nothing. Amazon changes its markup without notice: when results come back empty, look here first.
 globalThis.MarketBadgerReader = (() => {
   const text = (node) => (node?.textContent || '').replace(/\s+/g, ' ').trim();
+  // Stores write 1,234.50 or 1.234,50 or 1 234,50, and thousands as K, mil, tys., B or 万.
+  const TIMES = { k: 1e3, m: 1e6, mil: 1e3, mila: 1e3, mille: 1e3, tsd: 1e3, tn: 1e3, tis: 1e3, tys: 1e3, b: 1e3, bin: 1e3, '千': 1e3, 'ألف': 1e3, '万': 1e4 };
   const number = (s) => {
-    const m = /([\d][\d.,]*)\s*([KM])?/i.exec(s || '');
-    return m ? Math.round(parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1) * 100) / 100 : null;
+    const plain = (s || '').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/٫/g, '.').replace(/[٬’]/g, ',');
+    const m = /(\d[\d.,]*(?: \d{3}(?!\d)[\d.,]*)*)(?:\s*([\p{L}]+))?/u.exec(plain);
+    if (!m) return null;
+    const digits = m[1].replace(/ /g, '').replace(/[.,]+$/, '');
+    const marks = digits.match(/[.,]/g) || [];
+    const last = Math.max(digits.lastIndexOf('.'), digits.lastIndexOf(','));
+    // The last mark is the decimal one, unless it is repeated or exactly three digits follow it.
+    const decimal = last > 0 && (new Set(marks).size > 1 || (marks.length === 1 && digits.length - last !== 4));
+    const value = decimal ? Number(`${digits.slice(0, last).replace(/[.,]/g, '')}.${digits.slice(last + 1)}`) : Number(digits.replace(/[.,]/g, ''));
+    return Math.round(value * (TIMES[(m[2] || '').toLowerCase()] || 1) * 100) / 100;
   };
-  // Tested one element at a time: in the text of a whole card, "138" and "300+ bought" run together.
+  // "bought in past month" in each store's languages. English, German, French, Dutch and Japanese were
+  // confirmed from published copies; the others are best guesses until someone sends a screenshot.
+  const PAST_MONTH = /past month|letzten Monat|mois dernier|dernier mois|mes pasado|último mes|mese scorso|ultimo mese|mês passado|último mês|afgelopen maand|senaste månaden|förra månaden|zeszłym miesiącu|ostatnim miesiącu|geçen ay|son bir ay|過去\s*1\s*[かヶカケ]月|الشهر الماضي/i;
+  // The smallest element that holds the whole sentence: in a wider one, "138" reviews and "300+ bought" run together.
   const badge = (root) => {
-    for (const node of [root, ...(root?.querySelectorAll('span, div') || [])]) {
-      const m = /^([\d.,]+\s*[KM]?)\+?\s*bought in past month/i.exec(text(node));
-      if (m) return number(m[1]);
+    let best = null;
+    for (const node of root ? [root, ...root.querySelectorAll('span, div')] : []) {
+      const t = text(node);
+      if (t.length > 90 || !PAST_MONTH.test(t) || (best && t.length >= best.length)) continue;
+      if (/\d/.test(t.replace(PAST_MONTH, ''))) best = t;
     }
-    return null;
+    return best && number(best.replace(PAST_MONTH, ' '));
   };
   const first = (root, selectors) => selectors.map((s) => root.querySelector(s)).find((n) => n && text(n));
-  const isAd = (card) => Boolean(card.querySelector('.puis-sponsored-label-text, .s-sponsored-label-text, [aria-label^="View Sponsored information"]'));
+  const isAd = (card) => Boolean(card.querySelector('.puis-sponsored-label-text, .s-sponsored-label-text, [aria-label^="View Sponsored information"], a[href*="/sspa/click"]') || card.matches('.AdHolder'));
 
   const CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
   const ANY_PRODUCT = '[data-asin]:not([data-asin=""])';
@@ -25,7 +40,7 @@ globalThis.MarketBadgerReader = (() => {
     return {
       asin: card.dataset.asin,
       title: text(first(card, ['h2'])) || card.querySelector('img[alt]')?.alt.trim() || '',
-      price: number(text(first(card, ['.a-price:not(.a-text-price) .a-offscreen', '.a-price .a-offscreen', '[class*="p13n-sc-price"]']))),
+      price: number(text(first(card, ['.a-price:not(.a-text-price) .a-offscreen', '.a-price .a-offscreen', '.a-price:not(.a-text-price) [aria-hidden="true"]', '[class*="p13n-sc-price"]']))),
       reviews: reviews ? number(text(reviews)) : null,
       badge: badge(card),
     };
@@ -38,21 +53,25 @@ globalThis.MarketBadgerReader = (() => {
     return card && card.querySelector('img') && readCard(card).title ? card : null;
   }
 
-  /** "Package Dimensions : 10 x 7 x 3 inches; 1.1 Pounds", read from the open product page. */
+  /** "10 x 7 x 3 inches; 1.1 Pounds" from the open product page, in centimetres and kilograms. */
+  const CM = { in: 2.54, inch: 2.54, inches: 2.54, zoll: 2.54, '"': 2.54, cm: 1, centimeters: 1, centimetres: 1, zentimeter: 1, 'centimètres': 1, 'centímetros': 1, centimetri: 1, mm: 0.1, millimeters: 0.1, millimetres: 0.1 };
+  const KG = { pounds: 0.45359237, pound: 0.45359237, lb: 0.45359237, lbs: 0.45359237, ounces: 0.0283495, ounce: 0.0283495, oz: 0.0283495, kg: 1, kilograms: 1, kilogramm: 1, kilogrammes: 1, kilogramos: 1, chilogrammi: 1, g: 0.001, gr: 0.001, grams: 0.001, gramm: 0.001, grammes: 0.001, gramos: 0.001, grammi: 0.001 };
   function readPackage() {
-    const details = text(document.querySelector('#prodDetails')) + ' ' + text(document.querySelector('#detailBullets_feature_div'));
-    const size = String.raw`[^\d]{0,12}([\d.]+)\s*"?[LWDH]?\s*x\s*([\d.]+)\s*"?[LWDH]?\s*x\s*([\d.]+)\s*"?[LWDH]?`;
-    for (const name of ['Package Dimensions', 'Product Dimensions']) {
-      const m = new RegExp(name + size, 'i').exec(details);
-      if (!m) continue;
-      const after = details.slice(m.index + m[0].length, m.index + m[0].length + 60);
-      if (/^\s*(cm|centimet|mm|millimet)/i.test(after)) continue;
-      const w = /^\s*(?:inches|in)?\s*;\s*([\d.]+)\s*(pounds|lbs?|ounces|oz)/i.exec(after) || /Item Weight[^\d]{0,12}([\d.]+)\s*(pounds|lbs?|ounces|oz)/i.exec(details);
-      if (!w) continue;
-      const weight = /^o/i.test(w[2]) ? w[1] / 16 : Number(w[1]);
-      return { length: Number(m[1]), width: Number(m[2]), height: Number(m[3]), weight: Math.round(weight * 100) / 100, packed: name === 'Package Dimensions' };
-    }
-    return null;
+    const details = ['#prodDetails', '#detailBullets_feature_div', '#productDetails_feature_div'].map((s) => text(document.querySelector(s))).join(' ');
+    const n = String.raw`([\d.,]+)\s*"?\s*[LWDHTB]?\s*`;
+    const unit = (table) => Object.keys(table).sort((a, b) => b.length - a.length).join('|');
+    const weight = String.raw`([\d.,]+)\s*(${unit(KG)})(?!\p{L})`;
+    const sizes = [...details.matchAll(new RegExp(String.raw`${n}[x×]\s*${n}[x×]\s*${n}(${unit(CM)})(?!\p{L})(?:\s*[;,]\s*${weight})?`, 'giu'))].map((m) => ({
+      sides: m.slice(1, 4).map((v) => number(v) * CM[m[4].toLowerCase()]),
+      weight: m[5] && number(m[5]) * KG[m[6].toLowerCase()],
+      packed: /(package|parcel|colis|emballage|verpackung|paket|pakket|paquete|embalaje|embalagem|confezione|imballaggio|opakowani|förpackning|梱包)[^\d]{0,30}$/i.test(details.slice(Math.max(0, m.index - 60), m.index)),
+    }));
+    const best = sizes.find((s) => s.packed) || sizes[0];
+    if (!best) return null;
+    const alone = new RegExp(String.raw`(?:weight|gewicht|poids|peso|vikt|waga|重量|ağırlığı)[^\d]{0,16}${weight}`, 'iu').exec(details);
+    const kg = best.weight || (alone && number(alone[1]) * KG[alone[2].toLowerCase()]);
+    if (!kg || !best.sides.every((v) => v > 0)) return null;
+    return { length: best.sides[0], width: best.sides[1], height: best.sides[2], weight: kg, packed: best.packed };
   }
 
   function readProductPage() {
@@ -60,7 +79,7 @@ globalThis.MarketBadgerReader = (() => {
     return {
       asin: document.querySelector('#ASIN')?.value || null,
       title: text(document.querySelector('#productTitle')),
-      price: number(text(first(document, ['#corePrice_feature_div .a-offscreen', '#corePriceDisplay_desktop_feature_div .a-offscreen']))),
+      price: number(text(first(document, ['#corePrice_feature_div .a-offscreen', '#corePriceDisplay_desktop_feature_div .a-offscreen', '#corePriceDisplay_desktop_feature_div .a-price [aria-hidden="true"]']))),
       reviews: number(text(document.querySelector('#acrCustomerReviewText'))),
       badge: badge(document.querySelector('#social-proofing-faceout-title-tk_bought')),
       pkg: readPackage(),
@@ -89,5 +108,5 @@ globalThis.MarketBadgerReader = (() => {
     return product ? { kind: 'product', listings: [product] } : { kind: 'none', why: 'No products found on this page. Open an Amazon search or product page.' };
   }
 
-  return { readPage, readSearch, readProductPage, readCard, cardAt };
+  return { number, readPage, readSearch, readProductPage, readCard, cardAt };
 })();

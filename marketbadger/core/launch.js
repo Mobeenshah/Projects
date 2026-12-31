@@ -4,6 +4,7 @@
 // calibrated on real launches yet. The decision journal exists to collect that evidence.
 
 import { referralFee, fulfilmentFee, monthlyStorage } from './fees.js';
+import { localise } from './markets.js';
 
 export const DEFAULTS = {
   setupCost: 1000,       // samples, photos, barcode, design. Your own figure is better.
@@ -21,6 +22,14 @@ export const DEFAULTS = {
   salvage: 0.5,          // unsold stock is valued at half its landed cost
 };
 export const HORIZON = 12;
+
+/** Starting figures for a store. Outside the US the money figures are the US ones converted, and only a
+ *  starting point: there is no local study behind them. Inbound placement is a US fee. */
+export function defaultsFor(market = 'US') {
+  if (market === 'US') return DEFAULTS;
+  const to = (n) => localise(n, market);
+  return { ...DEFAULTS, setupCost: to(DEFAULTS.setupCost), placementFee: 0, cpc: DEFAULTS.cpc.map(to) };
+}
 
 // Small seeded generator (mulberry32), so the same inputs always give the same answer.
 function generator(seed) {
@@ -41,16 +50,19 @@ const triangular = (u, [low, mode, high]) => {
 
 /** Money made on one unit before advertising. */
 export function unitEconomics(p, price = p.price) {
-  const a = { ...DEFAULTS, ...p };
-  const referral = referralFee(price, p.category);
-  const fulfilment = fulfilmentFee(price, p.pkg, p.category);
-  const storage = monthlyStorage(p.pkg) * 2; // about two months on the shelf
+  const a = { ...defaultsFor(p.market), ...p };
+  // Without a rate card, the seller's own fees are used: { fulfilment, referral (share), tax (share) }.
+  const own = p.fees;
+  const tax = own ? price - price / (1 + own.tax) : 0; // sales tax inside the price goes to the state
+  const referral = own ? price * own.referral : referralFee(price, p.category, p.market);
+  const fulfilment = own ? { fee: own.fulfilment, tier: null, billed: null } : fulfilmentFee(price, p.pkg, p.category, p.market);
+  const storage = own ? 0 : monthlyStorage(p.pkg, p.market) * 2; // about two months on the shelf
   // A return refunds the sale and loses the unit; Amazon keeps the fulfilment fee.
-  const returns = a.returnRate * (price - referral);
-  const beforeAds = price - referral - fulfilment.fee - storage - a.placementFee - returns - p.landed;
+  const returns = a.returnRate * (price - tax - referral);
+  const beforeAds = price - tax - referral - fulfilment.fee - storage - a.placementFee - returns - p.landed;
   const adCost = a.cpc[1] / a.cvr[1];
   return {
-    price, referral, fulfilment: fulfilment.fee, tier: fulfilment.tier, billedLb: fulfilment.billedLb,
+    price, tax, referral, fulfilment: fulfilment.fee, tier: fulfilment.tier, billed: fulfilment.billed,
     storage, placement: a.placementFee, returns, landed: p.landed, beforeAds,
     adCostPerAdSale: adCost,
     breakEvenAcos: beforeAds / price,
@@ -111,10 +123,10 @@ function runOnce(a, rand) {
 }
 
 /**
- * p: { price, landed, budget, firstOrder, moq?, category, pkg, entrant: {low, high}, ...overrides }
+ * p: { market?, price, landed, budget, firstOrder, moq?, category, pkg, fees?, entrant: {low, high}, ...overrides }
  */
 export function simulateLaunch(p, { runs = 2000, seed = 7 } = {}) {
-  const a = { ...DEFAULTS, moq: p.firstOrder, ...p };
+  const a = { ...defaultsFor(p.market), moq: p.firstOrder, ...p };
   const rand = generator(seed);
   const ends = [];
   const paths = [];

@@ -15,24 +15,26 @@
     <p id="odds"></p>
     <ul id="reasons"></ul>
     <form id="form" autocomplete="off">
-      <label>Selling price, $<input id="price" type="number" min="0" step="0.01"></label>
-      <label>Landed cost, $<input id="landed" type="number" min="0" step="0.01"></label>
-      <label>Budget, $<input id="budget" type="number" min="0" step="1"></label>
+      <label><span>Selling price, <i class="cur">$</i></span><input id="price" type="number" min="0" step="0.01"></label>
+      <label><span>Landed cost, <i class="cur">$</i></span><input id="landed" type="number" min="0" step="0.01"></label>
+      <label><span>Budget, <i class="cur">$</i></span><input id="budget" type="number" min="0" step="1"></label>
       <label>First order, units<input id="firstOrder" type="number" min="1" step="1"></label>
-      <label>Length, in<input id="length" type="number" min="0" step="0.1"></label>
-      <label>Width, in<input id="width" type="number" min="0" step="0.1"></label>
-      <label>Height, in<input id="height" type="number" min="0" step="0.1"></label>
-      <label>Weight, lb<input id="weight" type="number" min="0" step="0.01"></label>
-      <label class="wide">Category<select id="category"></select></label>
+      <label class="pkg"><span>Length, <i class="size">in</i></span><input id="length" type="number" min="0" step="0.1"></label>
+      <label class="pkg"><span>Width, <i class="size">in</i></span><input id="width" type="number" min="0" step="0.1"></label>
+      <label class="pkg"><span>Height, <i class="size">in</i></span><input id="height" type="number" min="0" step="0.1"></label>
+      <label class="pkg"><span>Weight, <i class="weight">lb</i></span><input id="weight" type="number" min="0" step="0.01"></label>
+      <label class="own"><span>Amazon fee, <i class="cur">$</i></span><input id="amazonFee" type="number" min="0" step="0.01"></label>
+      <label class="own">Referral, %<input id="referralPct" type="number" min="0" max="99" step="0.1"></label>
+      <label class="own">Sales tax, %<input id="taxPct" type="number" min="0" max="99" step="0.1"></label>
+      <label class="wide pkg">Category<select id="category"></select></label>
       <label class="wide tick"><input id="landedIsQuote" type="checkbox"> Landed cost is a written quote</label>
     </form>
     <button id="open" type="button">Open the full analysis</button>
     <button id="clear" type="button" class="quiet" hidden>Empty my list</button>
   </div>
   <p><a href="tracked.html" target="_blank">My tracked products</a></p>
-  <p class="note">Everything is worked out on this computer. Nothing is sent anywhere until you open the full analysis.</p>
+  <p class="note">Everything is worked out on this computer. Nothing is sent anywhere.</p>
 </main>
-<script src="config.js"></script>
 <script src="engine.js"></script>
 <script src="popup.js"></script>
 </body>

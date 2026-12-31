@@ -1,14 +1,14 @@
 // Turns the numbers into one of three answers, says why, and says what would change it.
 // The thresholds are judgement calls. Tune them once the decision journal has real outcomes.
 
-import { sizeTier } from './fees.js';
+import { hasRates, sizeTier } from './fees.js';
+import { moneyFor } from './markets.js';
 import { readNiche } from './demand.js';
-import { DEFAULTS, simulateLaunch, unitEconomics } from './launch.js';
+import { defaultsFor, simulateLaunch, unitEconomics } from './launch.js';
 
 export const RULES = { digIn: 0.65, leaveIt: 0.35, maxLoseHalf: 0.20, minBadged: 5, crowdedTop3: 0.70 };
 
 const LABELS = { dig: 'Dig in', proof: 'Needs proof', leave: 'Leave it' };
-const usd = (n) => `$${n.toFixed(2)}`;
 const pct = (n) => `${Math.round(n * 100)}%`;
 
 /** Smallest change to one input that reaches the "dig in" odds, or null if none does. */
@@ -32,7 +32,7 @@ export function maxLanded(input) {
   const p = { ...input, landed: 0.01 };
   const entrant = input.entrant || readNiche(input.listings || []).entrant;
   if (problem(p) || !entrant) return null;
-  const setup = input.setupCost ?? DEFAULTS.setupCost;
+  const setup = input.setupCost ?? defaultsFor(input.market).setupCost;
   const most = Math.min(input.price, (input.budget - setup) / input.firstOrder);
   if (most <= 0.01) return null;
   const strong = (landed) => {
@@ -56,21 +56,27 @@ export function problem(input) {
   for (const [key, name] of Object.entries(need)) {
     if (!(Number.isFinite(input[key]) && input[key] > 0)) return `Enter a ${name} above zero.`;
   }
-  if (!['length', 'width', 'height', 'weight'].every((k) => Number.isFinite(input.pkg?.[k]) && input.pkg[k] > 0)) {
+  if (!hasRates(input.market)) {
+    const f = input.fees || {};
+    if (!(f.fulfilment > 0)) return 'Enter Amazon’s fulfilment fee per unit. Amazon’s own revenue calculator shows it for your size.';
+    if (!(f.referral >= 0 && f.referral < 1)) return 'Enter Amazon’s referral fee as a percentage.';
+    if (!(f.tax >= 0 && f.tax < 1)) return 'Enter the sales tax included in the price, in percent. Use 0 if you don’t pay it.';
+  } else if (!['length', 'width', 'height', 'weight'].every((k) => Number.isFinite(input.pkg?.[k]) && input.pkg[k] > 0)) {
     return 'Enter the packed length, width, height and weight, all above zero.';
   }
-  if (sizeTier(input.pkg).tier === 'Oversize') return 'This package is oversize. MarketBadger does not price oversize items yet.';
+  if (hasRates(input.market) && sizeTier(input.pkg, input.market).tier === 'Oversize') return 'This package is oversize. MarketBadger does not price oversize items yet.';
   const e = input.entrant;
   if (e && !(e.low > 0 && e.high >= e.low)) return 'Your own sales range needs a low figure above zero and a high figure at least as big.';
   return null;
 }
 
 /**
- * input: { price, landed, landedIsQuote, budget, firstOrder, category, pkg, listings, entrant? }
+ * input: { market?, price, landed, landedIsQuote, budget, firstOrder, category, pkg, listings, entrant?, fees? }
  */
 export function judge(input) {
   const wrong = problem(input);
   if (wrong) throw new Error(wrong);
+  const { exact, whole } = moneyFor(input.market);
   const niche = readNiche(input.listings || []);
   const entrant = input.entrant || niche.entrant;
   const unit = unitEconomics(input);
@@ -85,7 +91,7 @@ export function judge(input) {
 
   if (!entrant) {
     add('gap', `Not enough sales evidence. ${niche.badged} of ${niche.listings} listings show Amazon's "bought in past month" badge, and at least 3 are needed. Add more listings, or enter your own sales range.`);
-    if (unit.beforeAds <= 0) add('stop', `You lose ${usd(-unit.beforeAds)} on every unit before spending anything on ads.`);
+    if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
     return finish(unit.beforeAds <= 0 ? 'leave' : 'proof');
   }
 
@@ -93,14 +99,14 @@ export function judge(input) {
   const launch = simulateLaunch(p);
   const affordable = launch.upFront <= input.budget;
 
-  if (unit.beforeAds <= 0) add('stop', `You lose ${usd(-unit.beforeAds)} on every unit before spending anything on ads.`);
-  if (!affordable) add('stop', `The first order and setup cost $${Math.round(launch.upFront).toLocaleString('en-US')}, which is more than your $${Math.round(input.budget).toLocaleString('en-US')} budget.`);
+  if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
+  if (!affordable) add('stop', `The first order and setup cost ${whole(launch.upFront)}, which is more than your ${whole(input.budget)} budget.`);
   if (launch.chanceOfProfit < RULES.leaveIt) {
     add('stop', `Only ${pct(launch.chanceOfProfit)} of simulated launches ended the year with more money than you started with.`);
   }
 
   if (unit.beforeAds > 0 && unit.adCostPerAdSale > unit.beforeAds) {
-    add('check', `A sale from an ad costs about ${usd(unit.adCostPerAdSale)}, but a unit only earns ${usd(unit.beforeAds)}. Ad sales lose money until organic sales carry them.`);
+    add('check', `A sale from an ad costs about ${exact(unit.adCostPerAdSale)}, but a unit only earns ${exact(unit.beforeAds)}. Ad sales lose money until organic sales carry them.`);
   }
   if (launch.chanceLoseHalf > RULES.maxLoseHalf) add('check', `${pct(launch.chanceLoseHalf)} of simulated launches lost more than half your budget.`);
   if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
@@ -110,7 +116,7 @@ export function judge(input) {
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);
 
   if (niche.reviewed >= 5 && niche.youngWinners > 0) add('good', `${niche.youngWinners} listing${niche.youngWinners > 1 ? 's' : ''} under 200 reviews already sell${niche.youngWinners > 1 ? '' : 's'} 100+ a month, so newcomers can break in.`);
-  if (unit.beforeAds > unit.adCostPerAdSale) add('good', `Even a sale from an ad makes money: ${usd(unit.beforeAds)} earned against about ${usd(unit.adCostPerAdSale)} of ads.`);
+  if (unit.beforeAds > unit.adCostPerAdSale) add('good', `Even a sale from an ad makes money: ${exact(unit.beforeAds)} earned against about ${exact(unit.adCostPerAdSale)} of ads.`);
 
   const stopped = reasons.some((r) => r.level === 'stop');
   const strong = launch.chanceOfProfit >= RULES.digIn && launch.chanceLoseHalf <= RULES.maxLoseHalf;
@@ -120,11 +126,11 @@ export function judge(input) {
   const flips = [];
   if (!strong && affordable) {
     const landed = flip(p, 'landed', input.landed, 0.25 * input.landed);
-    if (landed) flips.push({ key: 'landed', value: landed, text: `Land it for ${usd(landed)} or less instead of ${usd(input.landed)}` });
+    if (landed) flips.push({ key: 'landed', value: landed, text: `Land it for ${exact(landed)} or less instead of ${exact(input.landed)}` });
     const price = flip(p, 'price', input.price, 1.6 * input.price);
-    if (price) flips.push({ key: 'price', value: price, text: `Sell it for ${usd(price)} or more instead of ${usd(input.price)}` });
+    if (price) flips.push({ key: 'price', value: price, text: `Sell it for ${exact(price)} or more instead of ${exact(input.price)}` });
   }
-  if (!affordable) flips.push({ key: 'budget', value: launch.upFront, text: `Order fewer units, or bring at least $${Math.ceil(launch.upFront).toLocaleString('en-US')}` });
+  if (!affordable) flips.push({ key: 'budget', value: launch.upFront, text: `Order fewer units, or bring at least ${whole(Math.ceil(launch.upFront))}` });
 
   return finish(stopped ? 'leave' : strong && !blocked ? 'dig' : 'proof', { launch, flips });
 }

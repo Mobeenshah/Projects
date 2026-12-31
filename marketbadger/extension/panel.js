@@ -4,18 +4,29 @@
   if (globalThis.MarketBadgerPanel) return;
   globalThis.MarketBadgerPanel = true;
 
-  const { judge, maxLanded, readNiche, badgeRange, problem, feeCategory, CATEGORIES } = MarketBadgerEngine;
+  const { judge, maxLanded, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates } = MarketBadgerEngine;
   const { readSearch, readProductPage, readCard, cardAt } = MarketBadgerReader;
   const REST_MS = 140; // how long the pointer must rest, so passing over products does nothing
   const LEAVE_MS = 600; // on pages without reserved room, how long it stays after the pointer leaves
   const WIDTH = 312;
-  const NUMBERS = ['budget', 'firstOrder', 'length', 'width', 'height', 'weight'];
-  const START = { budget: 5000, firstOrder: 300, length: 10, width: 7, height: 3, weight: 1, category: 'Home & Kitchen' };
+  const market = marketOf(location.hostname) || 'US'; // the hover demo has no store in its address
+  const { country, tax } = MARKETS[market];
+  const { symbol, exact, whole: cash, short } = moneyFor(market);
+  const units = unitsFor(market);
+  const rates = hasRates(market); // otherwise the user types Amazon's fees
+  const FEES = rates ? [] : ['amazonFee', 'referralPct', 'taxPct'];
+  const NUMBERS = ['budget', 'firstOrder', ...(rates ? ['length', 'width', 'height', 'weight'] : FEES)];
+  const START = {
+    budget: localise(5000, market), firstOrder: 300, category: 'Home & Kitchen', amazonFee: '', referralPct: 15, taxPct: tax ?? '',
+    ...(market === 'US' ? { length: 10, width: 7, height: 3, weight: 1 } : { length: 25, width: 18, height: 8, weight: 0.45 }),
+  };
+  const own = (name) => keyFor(name, market); // budgets and searches are kept apart by country
 
   const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
   const whole = (n) => Math.round(n).toLocaleString('en-US');
-  const money = (n) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${+(n / 1000).toFixed(n < 1e4 ? 1 : 0)}K` : `$${whole(n)}`); // rounded, because the range is rough
   const save = (values) => { try { chrome.storage.local.set(values); } catch { /* the extension was reloaded; refresh the page */ } };
+
+  const appPage = chrome.runtime?.getURL?.('app.html') ?? ''; // part of the plugin, so no server is needed
 
   let mine = { ...START };
   let ownNumbers = false; // false until the user has entered their own
@@ -29,12 +40,16 @@
 
   const field = (id, label, props = {}) => el('label', {}, label, el('input', { id, type: 'number', min: '0', step: 'any', ...props }));
   const out = Object.fromEntries(['title', 'big', 'small', 'verdict', 'facts', 'note', 'size'].map((k) => [k, el(k === 'big' ? 'strong' : k === 'facts' ? 'dl' : 'p', { className: k })]));
-  const landed = field('landed', 'Your landed cost per unit, $', { placeholder: 'from your supplier' });
+  const landed = field('landed', `Your landed cost per unit, ${symbol}`, { placeholder: 'from your supplier' });
   const category = el('select', { id: 'category' }, ...Object.keys(CATEGORIES).map((c) => el('option', { textContent: c })));
   const settings = el('details', {}, el('summary', { textContent: 'My numbers' }), out.size, el('div', { className: 'grid' },
-    field('budget', 'Budget, $'), field('firstOrder', 'First order, units'),
-    field('length', 'Length, in'), field('width', 'Width, in'), field('height', 'Height, in'), field('weight', 'Weight, lb'),
-    el('label', { className: 'wide' }, 'Category', category)));
+    field('budget', `Budget, ${symbol}`), field('firstOrder', 'First order, units'),
+    ...(rates ? [
+      ...['length', 'width', 'height'].map((k) => field(k, `${k[0].toUpperCase()}${k.slice(1)}, ${units.size}`)), field('weight', `Weight, ${units.weight}`),
+      el('label', { className: 'wide' }, 'Category', category),
+    ] : [
+      field('amazonFee', `Amazon’s fulfilment fee per unit, ${symbol}`), field('referralPct', 'Referral fee, %'), field('taxPct', 'Sales tax in the price, %'),
+    ])));
   const full = el('a', { className: 'full', target: '_blank', rel: 'noopener', textContent: 'Full analysis' });
   const track = el('button', { type: 'button', className: 'track', onclick: toggleTrack });
   const close = el('button', { type: 'button', className: 'close', textContent: 'Hide', onclick: () => setHidden(true) });
@@ -58,7 +73,7 @@
     p { margin: 0 0 10px; }
     .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; }
     .big { display: block; font: 800 34px/1 'Arial Narrow', system-ui, sans-serif; margin-bottom: 5px; }
-    .big.no { color: #c22f07; }
+    .big.long { font-size: 26px; } .big.no { color: #c22f07; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0 0 12px; padding: 10px 0; border-block: 1px solid #d9d5d3; }
     dt { color: #5b5654; } dd { margin: 0; text-align: right; font-weight: 600; }
     label { display: grid; gap: 3px; font-size: 13px; margin-bottom: 10px; }
@@ -80,6 +95,21 @@
     tab.hidden = !panel.hidden; // one of the two always shows, so it is clear the plugin is running
     const room = docked && !hidden && innerWidth > 900;
     document.documentElement.style.marginRight = room ? `${WIDTH + 20}px` : '';
+    if (room) fit(); else shrink(1);
+  }
+  // Amazon's pages have a minimum width. When what is left beside the panel is less than that, the page is
+  // shrunk a little, so the last column of products is not covered. The panel itself sits outside the body.
+  let scale = 1;
+  function shrink(to) { scale = to; document.body.style.zoom = to === 1 ? '' : to; }
+  function fit() {
+    const space = document.documentElement.clientWidth - WIDTH - 20;
+    for (let turn = 0; turn < 3; turn++) {
+      let right = 0;
+      for (const n of document.querySelectorAll('[data-component-type="s-search-result"], #rightCol, #centerCol')) right = Math.max(right, n.getBoundingClientRect().right + scrollX);
+      if (right <= space + 1 || scale <= 0.6) break;
+      shrink(Math.max(0.6, scale * (space / right)));
+    }
+    if (scale < 1 && scrollX) scrollTo({ left: 0 });
   }
   function setHidden(value) {
     hidden = value;
@@ -119,16 +149,17 @@
     const place = known ? listings.filter((l) => l.badge > product.badge).length + 1 : 0;
     out.title.textContent = product.title;
     facts([
-      ['Price', product.price ? `$${product.price.toFixed(2)}` : 'not shown'],
+      ['Price', product.price ? exact(product.price) : 'not shown'],
       ['Sold a month', known ? `${whole(range.low)} to ${whole(range.high)}` : 'no figure from Amazon'],
-      ...(known && product.price ? [['Sales a month', `${money(range.low * product.price)} to ${money(range.high * product.price)}`]] : []),
+      ...(known && product.price ? [['Sales a month', `${short(range.low * product.price)} to ${short(range.high * product.price)}`]] : []),
       ['Reviews', product.reviews == null ? 'not shown' : whole(product.reviews)],
       ...(place && listings.some((l) => l.asin === product.asin) ? [['Sales rank in this search', `${place} of ${listings.length}`]] : []),
     ]);
 
     // A product page shows its own size. Elsewhere the user's usual size stands in.
-    const pkg = product.pkg || { length: mine.length, width: mine.width, height: mine.height, weight: mine.weight };
+    const pkg = (product.pkg && fromMetric(product.pkg, market)) || { length: mine.length, width: mine.width, height: mine.height, weight: mine.weight };
     const input = {
+      market, fees: rates ? undefined : feesFrom(mine),
       price: product.price, budget: mine.budget, firstOrder: mine.firstOrder, pkg, listings,
       category: feeCategory(product.department) || mine.category, landedIsQuote: false,
     };
@@ -136,31 +167,33 @@
     const wrong = !product.price ? 'Amazon shows no price here, so there is nothing to work out.' : problem({ ...input, landed: 1 });
     const evidence = readNiche(listings);
     const most = wrong ? null : maxLanded(input);
-    const say = (big, small, no = false) => { out.big.textContent = big; out.big.className = no ? 'big no' : 'big'; out.small.textContent = small; };
+    const missing = FEES.length && problem({ ...input, price: 1, landed: 1, budget: 1, firstOrder: 1 }); // the store's fees
+    const say = (big, small, no = false) => { out.big.textContent = big; out.big.className = `big${no ? ' no' : ''}${big.length > 18 ? ' long' : ''}`; out.small.textContent = small; };
 
-    if (wrong) say('Can’t judge', wrong);
+    if (product.price && missing) say('Needs Amazon’s fee', `MarketBadger doesn’t have the Amazon fees for ${country} yet. Open “My numbers” below. ${missing}`);
+    else if (wrong) say('Can’t judge', wrong);
     else if (!evidence.entrant) say('Can’t judge yet', listings.length ? 'Too few products in this search show how many were bought.' : 'Search Amazon for this kind of product first, so there are rivals to compare with.');
     // Hardly anything can be made and shipped for a tenth of its selling price.
-    else if (most && most < product.price * 0.1) say('Skip it', `It would only work if each unit cost you $${most.toFixed(2)} or less, landed.`, true);
-    else if (most) say(`Pay up to $${most.toFixed(2)}`, `per unit, landed, to have good odds selling at this price with $${whole(mine.budget)}.`);
-    else say('Skip it', `No supplier cost gives good odds at this price with $${whole(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
+    else if (most && most < product.price * 0.1) say('Skip it', `It would only work if each unit cost you ${exact(most)} or less, landed.`, true);
+    else if (most) say(`Pay up to ${exact(most)}`, `per unit, landed, to have good odds selling at this price with ${cash(mine.budget)}.`);
+    else say('Skip it', `No supplier cost gives good odds at this price with ${cash(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
 
     out.verdict.textContent = '';
     if (!wrong && evidence.entrant && paid > 0) {
       const r = judge({ ...input, landed: paid });
-      out.verdict.textContent = `At $${paid.toFixed(2)}: ${r.label}. ${Math.round(r.launch.chanceOfProfit * 100)}% of simulated first years made money.`;
+      out.verdict.textContent = `At ${exact(paid)}: ${r.label}. ${Math.round(r.launch.chanceOfProfit * 100)}% of simulated first years made money.`;
     }
     landed.hidden = Boolean(wrong) || !evidence.entrant;
     out.note.textContent = [
-      !ownNumbers && 'These are starting numbers. Open “My numbers” and enter yours.',
+      !ownNumbers && !missing && 'These are starting numbers. Open “My numbers” and enter yours.',
       evidence.entrant && !niche.here && `Compared with your last search, “${niche.query}”.`,
     ].filter(Boolean).join(' ');
-    const size = `${pkg.length} × ${pkg.width} × ${pkg.height} in, ${pkg.weight} lb`;
-    out.size.textContent = product.pkg
+    const size = `${pkg.length} × ${pkg.width} × ${pkg.height} ${units.size}, ${pkg.weight} ${units.weight}`;
+    out.size.textContent = !rates ? 'Amazon’s free revenue calculator shows the fulfilment fee for your size. Set the tax to 0 if you don’t have to pay it.' : product.pkg
       ? `This page gives the ${product.pkg.packed ? 'packed' : 'product'} size as ${size}, so that is used here.${product.pkg.packed ? '' : ' The packed size is usually bigger.'}`
       : `Search pages don’t show the size, so ${size} is assumed.`;
-    const form = { name: niche?.query || product.title.slice(0, 80), price: product.price || '', landed: paid > 0 ? paid : '', budget: mine.budget, firstOrder: mine.firstOrder, category: input.category, length: pkg.length, width: pkg.width, height: pkg.height, weight: pkg.weight };
-    full.href = `${globalThis.MARKETBADGER_APP}#idea=${encodeURIComponent(JSON.stringify({ form, listings: listings.length ? listings : [product] }))}`;
+    const form = { market, amazonFee: mine.amazonFee, referralPct: mine.referralPct, taxPct: mine.taxPct, name: niche?.query || product.title.slice(0, 80), price: product.price || '', landed: paid > 0 ? paid : '', budget: mine.budget, firstOrder: mine.firstOrder, category: input.category, length: pkg.length, width: pkg.width, height: pkg.height, weight: pkg.weight };
+    full.href = `${appPage}#idea=${encodeURIComponent(JSON.stringify({ form, listings: listings.length ? listings : [product] }))}`;
   }
 
   function show(next) {
@@ -195,33 +228,36 @@
       if (NUMBERS.includes(id)) mine[id] = value === '' ? NaN : Number(value);
       else mine.category = value;
       ownNumbers = true;
-      save({ form: { ...mine }, ownNumbers: true });
+      save({ [own('form')]: { ...mine }, [own('ownNumbers')]: true });
     }
     draw();
   });
 
   (async () => {
-    const store = await chrome.storage.local.get(['form', 'ownNumbers', 'lastSearch', 'panelHidden']);
-    for (const k of NUMBERS) if (store.form?.[k] > 0) mine[k] = store.form[k];
-    if (CATEGORIES[store.form?.category]) mine.category = store.form.category;
-    ownNumbers = Boolean(store.ownNumbers);
+    const store = await chrome.storage.local.get([own('form'), own('ownNumbers'), own('lastSearch'), 'panelHidden']);
+    const form = store[own('form')];
+    for (const k of NUMBERS) if (form?.[k] > 0 || (k === 'taxPct' && form?.[k] === 0)) mine[k] = form[k];
+    if (CATEGORIES[form?.category]) mine.category = form.category;
+    ownNumbers = Boolean(store[own('ownNumbers')]);
+    const lastSearch = store[own('lastSearch')];
     for (const k of NUMBERS) root.getElementById(k).value = mine[k];
     category.value = mine.category;
     document.getElementById('marketbadger')?.remove(); // left behind by an earlier version
-    document.body.append(host);
+    document.documentElement.append(host);
     hidden = Boolean(store.panelHidden);
-    addEventListener('resize', place);
+    addEventListener('resize', () => { shrink(1); place(); });
+    addEventListener('load', place);
 
     const search = readSearch();
     docked = Boolean(search || document.querySelector('#productTitle'));
     draw();
     place();
     MarketBadgerTracker.record(search ? search.listings : [readProductPage()].filter(Boolean)).catch(() => {});
-    if (search) save({ lastSearch: { query: search.query, listings: search.listings } });
+    if (search) save({ [own('lastSearch')]: { query: search.query, listings: search.listings } });
     const page = !search && readProductPage();
     if (page) {
       // The last search only helps if this product was in it. Otherwise it is a different market.
-      if (store.lastSearch?.listings.some((l) => l.asin === page.asin)) niche = { ...store.lastSearch, here: false };
+      if (lastSearch?.listings.some((l) => l.asin === page.asin)) niche = { ...lastSearch, here: false };
       show(page);
     }
   })();

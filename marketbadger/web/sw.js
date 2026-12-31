@@ -1,7 +1,7 @@
 // Lets the installed app open without a connection. Network first, so updates always win.
-const CACHE = 'marketbadger-1';
+const CACHE = 'marketbadger-2';
 const FILES = ['/', '/app.js', '/style.css', '/icon.svg', '/manifest.webmanifest',
-  '/core/index.js', '/core/fees.js', '/core/demand.js', '/core/launch.js', '/core/verdict.js'];
+  '/core/index.js', '/core/markets.js', '/core/fees.js', '/core/demand.js', '/core/launch.js', '/core/verdict.js'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(

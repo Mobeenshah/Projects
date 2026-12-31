@@ -115,3 +115,4 @@ footer { padding-block: 28px; font-size: 14px; color: var(--soft); }
   #reasons li { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+label i, .rowhead i { font-style: normal; }

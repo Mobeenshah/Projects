@@ -1,17 +1,98 @@
 // Made by npm run build from core/. Change core/ instead.
 globalThis.MarketBadgerEngine = (() => {
+const markets = (() => {
+// Every Amazon store, checked against two published lists on 31 December 2026.
+// fx: rough units per US dollar on that day, used only to turn US starting figures into sensible local ones.
+// tax: the standard sales tax already inside the shown price, or 0 where Amazon adds it at checkout.
+//      null means it differs by state and product, so the user has to enter it.
+// Only stores with a rate card in fees.js have their fees worked out. The others ask for the fee.
+
+const store = (host, country, currency, fx, tax) => ({ host: `www.amazon.${host}`, country, currency, fx, tax });
+const MARKETS = {
+  US: store('com', 'United States', 'USD', 1, 0),
+  CA: store('ca', 'Canada', 'CAD', 1.44, 0),
+  GB: store('co.uk', 'United Kingdom', 'GBP', 0.79, 20),
+  DE: store('de', 'Germany', 'EUR', 0.94, 19),
+  FR: store('fr', 'France', 'EUR', 0.94, 20),
+  IT: store('it', 'Italy', 'EUR', 0.94, 22),
+  ES: store('es', 'Spain', 'EUR', 0.94, 21),
+  NL: store('nl', 'Netherlands', 'EUR', 0.94, 21),
+  BE: store('com.be', 'Belgium', 'EUR', 0.94, 21),
+  IE: store('ie', 'Ireland', 'EUR', 0.94, 23),
+  SE: store('se', 'Sweden', 'SEK', 10.6, 25),
+  PL: store('pl', 'Poland', 'PLN', 4.2, 23),
+  TR: store('com.tr', 'Turkey', 'TRY', 52, 20),
+  MX: store('com.mx', 'Mexico', 'MXN', 20, 16),
+  BR: store('com.br', 'Brazil', 'BRL', 5.7, null),
+  AE: store('ae', 'United Arab Emirates', 'AED', 3.67, 5),
+  SA: store('sa', 'Saudi Arabia', 'SAR', 3.75, 15),
+  EG: store('eg', 'Egypt', 'EGP', 50, 14),
+  ZA: store('co.za', 'South Africa', 'ZAR', 18, 15),
+  IN: store('in', 'India', 'INR', 94, 18),
+  JP: store('co.jp', 'Japan', 'JPY', 163, 10),
+  SG: store('sg', 'Singapore', 'SGD', 1.3, 9),
+  AU: store('com.au', 'Australia', 'AUD', 1.54, 10),
+};
+
+/** "www.amazon.ca" -> "CA", or null when it is not an Amazon store. */
+const marketOf = (host) => Object.keys(MARKETS).find((m) => MARKETS[m].host === host) || null;
+
+/** Storage name for one store. US names stay as they were before other stores were added. */
+const keyFor = (name, market) => (market === 'US' ? name : `${name}:${market}`);
+
+/** A US dollar figure in local money, rounded to two figures because it is only a starting point. */
+const localise = (dollars, market = 'US') => (market === 'US' ? dollars : Number((dollars * MARKETS[market].fx).toPrecision(2)));
+
+/** Ways to write an amount of a store's money. */
+function moneyFor(market = 'US') {
+  const options = { style: 'currency', currency: MARKETS[market].currency, currencyDisplay: 'narrowSymbol' };
+  const write = (extra) => { const f = new Intl.NumberFormat('en-US', { ...options, ...extra }); return (n) => (n < 0 ? '−' : '') + f.format(Math.abs(n)); };
+  const whole = write({ minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const [tenths, rounded] = [1, 0].map((d) => write({ notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: d }));
+  return {
+    symbol: new Intl.NumberFormat('en-US', options).formatToParts(0).find((p) => p.type === 'currency').value,
+    exact: write({}),
+    whole,
+    short: (n) => (Math.abs(n) < 1000 ? whole(n) : Math.abs(n) >= 1e4 && Math.abs(n) < 1e6 ? rounded(n) : tenths(n)),
+  };
+}
+
+/** US sellers measure in inches and pounds, everyone else in centimetres and kilograms. */
+const unitsFor = (market = 'US') => (market === 'US' ? { size: 'in', weight: 'lb', cm: 2.54, kg: 0.45359237 } : { size: 'cm', weight: 'kg', cm: 1, kg: 1 });
+
+/** A package in centimetres and kilograms, in the store's own units. */
+function fromMetric(pkg, market = 'US') {
+  const u = unitsFor(market);
+  const to = (n, unit) => Math.round((n / unit) * 100) / 100;
+  return { ...pkg, length: to(pkg.length, u.cm), width: to(pkg.width, u.cm), height: to(pkg.height, u.cm), weight: to(pkg.weight, u.kg) };
+}
+
+/** The seller's own fees from form fields, for stores without a rate card. An empty field stays "not known". */
+function feesFrom(form) {
+  const given = (v) => (v === '' || v == null ? NaN : Number(v));
+  return { fulfilment: given(form.amazonFee), referral: given(form.referralPct) / 100, tax: given(form.taxPct) / 100 };
+}
+
+return { MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom };
+})();
+
 const fees = (() => {
-// Amazon US fees, 2027 non-peak rate card (effective 15 January 2027).
-// Sources, read 24 December 2026:
+// Amazon fees in the US and Canada, 2027 non-peak rate cards (effective 15 January 2027).
+// US packages are in inches and pounds, Canadian ones in centimetres and kilograms.
+// US sources, read 24 December 2026:
 //   fulfilment   sellercentral.amazon.com/gp/help/external/GABBX6GZPA8MSZGW
 //   size tiers   sellercentral.amazon.com/help/hub/reference/external/GG5KW835AHDJCH8W
 //   referral     sellercentral.amazon.com/gp/help/external/G200336920
 //   storage      sellercentral.amazon.com/help/hub/reference/external/GVZX6EAEL2KZ3SGA
+// Canadian sources, read 31 December 2026: the same pages on sellercentral.amazon.ca, size tiers at
+//   sellercentral.amazon.ca/gp/help/external/G59RXFJCSKH9E9PK, storage and the under-CAD-14 rate at
+//   sell.amazon.ca/pricing. The 2027 tier limits were cross-checked on two independent sites.
 // Stock sourced today sells after 15 January, so the 2026 card is left out on purpose.
 // NOT covered: apparel fulfilment rates, dangerous goods, holiday peak rates, oversize.
 // Update this file each time Amazon changes its card, and bump RATE_CARD.
 
-const RATE_CARD = '2027 US non-peak (from 15 Jan 2027)';
+const RATE_CARD = '2027 US and Canada non-peak (from 15 Jan 2027)';
+const hasRates = (market = 'US') => market === 'US' || market === 'CA';
 
 const SURCHARGE = 0.035; // fuel and logistics surcharge, in force since 17 April 2026
 const DIM_DIVISOR = 139;
@@ -61,16 +142,31 @@ const CATEGORIES = {
   'Everything Else': flat(0.15),
 };
 
+// Canada: only the categories that differ from the US list above.
+const CANADA = {
+  'Beauty, Health & Personal Care': { mode: 'whole', bands: [[15, 0.08], [Infinity, 0.15]] },
+  'Baby Products': { mode: 'whole', bands: [[15, 0.08], [Infinity, 0.15]] },
+  'Grocery & Gourmet': { mode: 'whole', bands: [[20, 0.08], [Infinity, 0.15]], minimum: 0 },
+  'Furniture': { mode: 'portion', bands: [[250, 0.15], [Infinity, 0.10]] },
+};
+// [max grams, fee]
+const CA_SMALL = [[100, 4.53], [200, 4.78], [300, 5.09], [400, 5.36], [500, 5.70]];
+const CA_LARGE = [
+  [100, 6.01], [200, 6.21], [300, 6.46], [400, 6.83], [500, 7.34], [600, 7.51], [700, 7.83], [800, 8.07],
+  [900, 8.37], [1000, 8.62], [1100, 8.71], [1200, 8.97], [1300, 9.18], [1400, 9.43], [1500, 9.74],
+];
+const CA_BULKY = [['Small bulky', [95, 70, 50], 15.66], ['Large bulky', [150, 85, 85], 19.60]]; // + $0.48 per 500 g above the first
+
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-function categoryRule(category) {
-  const rule = CATEGORIES[category];
+function categoryRule(category, market = 'US') {
+  const rule = (market === 'CA' && CANADA[category]) || CATEGORIES[category];
   if (!rule) throw new Error(`Unknown category: ${category}`);
   return rule;
 }
 
-function referralFee(price, category) {
-  const { mode, bands, minimum = 0.30 } = categoryRule(category);
+function referralFee(price, category, market = 'US') {
+  const { mode, bands, minimum = market === 'CA' ? 0.40 : 0.30 } = categoryRule(category, market);
   let fee = 0;
   if (mode === 'whole') {
     fee = price * bands.find(([upTo]) => price <= upTo)[1];
@@ -84,38 +180,56 @@ function referralFee(price, category) {
   return round2(Math.max(fee, minimum));
 }
 
-/** Size tier and billed weight for one packaged unit: inches and pounds. */
-function sizeTier({ length, width, height, weight }) {
+/** Size tier and billed weight for one packaged unit, in the store's own units. */
+function sizeTier({ length, width, height, weight }, market = 'US') {
   const sides = [length, width, height].map(Number).sort((a, b) => b - a);
   if (!sides.every((s) => s > 0) || !(weight > 0)) {
     throw new Error('Package length, width, height and weight must all be above zero.');
   }
   const [longest, median, shortest] = sides;
   const fits = (max) => longest <= max[0] && median <= max[1] && shortest <= max[2];
+  if (market === 'CA') {
+    // Limits are on the real weight. The fee is charged on the larger of real and dimensional weight.
+    const billed = Math.max(weight, (longest * median * shortest) / 5000);
+    if (weight <= 0.5 && fits([38, 27, 2])) return { tier: 'Small standard', billed };
+    if (weight <= 9 && fits([45, 35, 20])) return { tier: 'Large standard', billed };
+    const match = weight <= 23 && longest + 2 * (median + shortest) <= 330 && CA_BULKY.find(([, max]) => fits(max));
+    return { tier: match ? match[0] : 'Oversize', billed };
+  }
   const dimWeight = (longest * median * shortest) / DIM_DIVISOR;
 
-  if (weight <= 1 && fits([15, 12, 0.75])) return { tier: 'Small standard', billedLb: weight };
+  if (weight <= 1 && fits([15, 12, 0.75])) return { tier: 'Small standard', billed: weight };
 
   const billedStandard = Math.max(weight, dimWeight);
-  if (billedStandard <= 20 && fits([18, 14, 8])) return { tier: 'Large standard', billedLb: billedStandard };
+  if (billedStandard <= 20 && fits([18, 14, 8])) return { tier: 'Large standard', billed: billedStandard };
 
   // Amazon assumes at least 2 inches of width and height for bulky items.
   const billedBulky = Math.max(weight, (longest * Math.max(median, 2) * Math.max(shortest, 2)) / DIM_DIVISOR);
   if (billedBulky <= 50 && longest + 2 * (median + shortest) <= 130) {
     const match = BULKY.find(([, max]) => fits(max));
-    if (match) return { tier: match[0], billedLb: billedBulky };
+    if (match) return { tier: match[0], billed: billedBulky };
   }
-  return { tier: 'Oversize', billedLb: billedBulky };
+  return { tier: 'Oversize', billed: billedBulky };
 }
 
-function fulfilmentFee(price, pkg, category) {
-  const { tier, billedLb } = sizeTier(pkg);
+function fulfilmentFee(price, pkg, category, market = 'US') {
+  const { tier, billed } = sizeTier(pkg, market);
   if (tier === 'Oversize') throw new Error('This package is oversize. MarketBadger does not price oversize items yet.');
+  const done = (base) => ({ tier, billed: round2(billed), fee: round2(base * (1 + SURCHARGE)) });
+  if (market === 'CA') {
+    const grams = billed * 1000;
+    const extra = (from, step) => Math.max(0, Math.ceil((grams - from) / step - 1e-9));
+    const low = price < 14 ? 0.80 : 0;
+    const bulky = CA_BULKY.find(([name]) => name === tier);
+    if (bulky) return done(bulky[2] + 0.48 * extra(500, 500) - low);
+    const row = (tier === 'Small standard' ? CA_SMALL : CA_LARGE).find(([max]) => grams <= max + 1e-6);
+    return done((row ? row[1] : 10.47 + 0.09 * extra(1500, 100)) - low);
+  }
   // Items at exactly $10 and $50 belong to the middle band.
   let band = price < 10 ? 0 : price <= 50 ? 1 : 2;
   if (band === 0 && categoryRule(category).noLowPrice) band = 1;
 
-  const ounces = billedLb * 16;
+  const ounces = billed * 16;
   let base;
   if (tier === 'Small standard') {
     base = SMALL_STANDARD.find(([max]) => ounces <= max + 1e-9)[band + 1];
@@ -124,15 +238,17 @@ function fulfilmentFee(price, pkg, category) {
     base = row ? row[band + 1] : LARGE_STANDARD_OVER_3LB[band] + 0.08 * Math.ceil((ounces - 48) / 4 - 1e-9);
   } else {
     const row = BULKY.find(([name]) => name === tier);
-    base = (band === 0 ? row[2] : row[3]) + 0.39 * Math.max(0, Math.ceil(billedLb - 1 - 1e-9));
+    base = (band === 0 ? row[2] : row[3]) + 0.39 * Math.max(0, Math.ceil(billed - 1 - 1e-9));
   }
-  return { tier, billedLb: round2(billedLb), fee: round2(base * (1 + SURCHARGE)) };
+  return done(base);
 }
 
 /** One month of storage for one unit, January to September rate, stock under 181 days old. */
-function monthlyStorage(pkg) {
+function monthlyStorage(pkg, market = 'US') {
+  const standard = sizeTier(pkg, market).tier.endsWith('standard');
+  if (market === 'CA') return ((pkg.length * pkg.width * pkg.height) / 1e6) * (standard ? 40 : 28);
   const cubicFeet = (pkg.length * pkg.width * pkg.height) / 1728;
-  return cubicFeet * (sizeTier(pkg).tier.endsWith('standard') ? 0.78 : 0.56);
+  return cubicFeet * (standard ? 0.78 : 0.56);
 }
 
 // Amazon's top-level category names -> fee category. Names that mix several fee
@@ -144,11 +260,12 @@ const ROOTS = {
   'Office Products': 'Office Products', 'Beauty & Personal Care': 'Beauty, Health & Personal Care',
   'Health & Household': 'Beauty, Health & Personal Care', 'Baby Products': 'Baby Products', 'Baby': 'Baby Products',
   'Grocery & Gourmet Food': 'Grocery & Gourmet', 'Automotive': 'Automotive & Powersports',
+  'Home': 'Home & Kitchen', 'Kitchen': 'Home & Kitchen', 'Health & Personal Care': 'Beauty, Health & Personal Care',
   'Industrial & Scientific': 'Business, Industrial & Scientific', 'Musical Instruments': 'Musical Instruments',
 };
 const feeCategory = (amazonName) => ROOTS[(amazonName || '').trim()] || null;
 
-return { RATE_CARD, CATEGORIES, referralFee, sizeTier, fulfilmentFee, monthlyStorage, feeCategory };
+return { RATE_CARD, hasRates, CATEGORIES, referralFee, sizeTier, fulfilmentFee, monthlyStorage, feeCategory };
 })();
 
 const demand = (() => {
@@ -223,6 +340,7 @@ const launch = (() => {
 // calibrated on real launches yet. The decision journal exists to collect that evidence.
 
 const { referralFee, fulfilmentFee, monthlyStorage } = fees;
+const { localise } = markets;
 
 const DEFAULTS = {
   setupCost: 1000,       // samples, photos, barcode, design. Your own figure is better.
@@ -240,6 +358,14 @@ const DEFAULTS = {
   salvage: 0.5,          // unsold stock is valued at half its landed cost
 };
 const HORIZON = 12;
+
+/** Starting figures for a store. Outside the US the money figures are the US ones converted, and only a
+ *  starting point: there is no local study behind them. Inbound placement is a US fee. */
+function defaultsFor(market = 'US') {
+  if (market === 'US') return DEFAULTS;
+  const to = (n) => localise(n, market);
+  return { ...DEFAULTS, setupCost: to(DEFAULTS.setupCost), placementFee: 0, cpc: DEFAULTS.cpc.map(to) };
+}
 
 // Small seeded generator (mulberry32), so the same inputs always give the same answer.
 function generator(seed) {
@@ -260,16 +386,19 @@ const triangular = (u, [low, mode, high]) => {
 
 /** Money made on one unit before advertising. */
 function unitEconomics(p, price = p.price) {
-  const a = { ...DEFAULTS, ...p };
-  const referral = referralFee(price, p.category);
-  const fulfilment = fulfilmentFee(price, p.pkg, p.category);
-  const storage = monthlyStorage(p.pkg) * 2; // about two months on the shelf
+  const a = { ...defaultsFor(p.market), ...p };
+  // Without a rate card, the seller's own fees are used: { fulfilment, referral (share), tax (share) }.
+  const own = p.fees;
+  const tax = own ? price - price / (1 + own.tax) : 0; // sales tax inside the price goes to the state
+  const referral = own ? price * own.referral : referralFee(price, p.category, p.market);
+  const fulfilment = own ? { fee: own.fulfilment, tier: null, billed: null } : fulfilmentFee(price, p.pkg, p.category, p.market);
+  const storage = own ? 0 : monthlyStorage(p.pkg, p.market) * 2; // about two months on the shelf
   // A return refunds the sale and loses the unit; Amazon keeps the fulfilment fee.
-  const returns = a.returnRate * (price - referral);
-  const beforeAds = price - referral - fulfilment.fee - storage - a.placementFee - returns - p.landed;
+  const returns = a.returnRate * (price - tax - referral);
+  const beforeAds = price - tax - referral - fulfilment.fee - storage - a.placementFee - returns - p.landed;
   const adCost = a.cpc[1] / a.cvr[1];
   return {
-    price, referral, fulfilment: fulfilment.fee, tier: fulfilment.tier, billedLb: fulfilment.billedLb,
+    price, tax, referral, fulfilment: fulfilment.fee, tier: fulfilment.tier, billed: fulfilment.billed,
     storage, placement: a.placementFee, returns, landed: p.landed, beforeAds,
     adCostPerAdSale: adCost,
     breakEvenAcos: beforeAds / price,
@@ -330,10 +459,10 @@ function runOnce(a, rand) {
 }
 
 /**
- * p: { price, landed, budget, firstOrder, moq?, category, pkg, entrant: {low, high}, ...overrides }
+ * p: { market?, price, landed, budget, firstOrder, moq?, category, pkg, fees?, entrant: {low, high}, ...overrides }
  */
 function simulateLaunch(p, { runs = 2000, seed = 7 } = {}) {
-  const a = { ...DEFAULTS, moq: p.firstOrder, ...p };
+  const a = { ...defaultsFor(p.market), moq: p.firstOrder, ...p };
   const rand = generator(seed);
   const ends = [];
   const paths = [];
@@ -357,21 +486,21 @@ function simulateLaunch(p, { runs = 2000, seed = 7 } = {}) {
   };
 }
 
-return { DEFAULTS, HORIZON, unitEconomics, simulateLaunch };
+return { DEFAULTS, HORIZON, defaultsFor, unitEconomics, simulateLaunch };
 })();
 
 const verdict = (() => {
 // Turns the numbers into one of three answers, says why, and says what would change it.
 // The thresholds are judgement calls. Tune them once the decision journal has real outcomes.
 
-const { sizeTier } = fees;
+const { hasRates, sizeTier } = fees;
+const { moneyFor } = markets;
 const { readNiche } = demand;
-const { DEFAULTS, simulateLaunch, unitEconomics } = launch;
+const { defaultsFor, simulateLaunch, unitEconomics } = launch;
 
 const RULES = { digIn: 0.65, leaveIt: 0.35, maxLoseHalf: 0.20, minBadged: 5, crowdedTop3: 0.70 };
 
 const LABELS = { dig: 'Dig in', proof: 'Needs proof', leave: 'Leave it' };
-const usd = (n) => `$${n.toFixed(2)}`;
 const pct = (n) => `${Math.round(n * 100)}%`;
 
 /** Smallest change to one input that reaches the "dig in" odds, or null if none does. */
@@ -395,7 +524,7 @@ function maxLanded(input) {
   const p = { ...input, landed: 0.01 };
   const entrant = input.entrant || readNiche(input.listings || []).entrant;
   if (problem(p) || !entrant) return null;
-  const setup = input.setupCost ?? DEFAULTS.setupCost;
+  const setup = input.setupCost ?? defaultsFor(input.market).setupCost;
   const most = Math.min(input.price, (input.budget - setup) / input.firstOrder);
   if (most <= 0.01) return null;
   const strong = (landed) => {
@@ -419,21 +548,27 @@ function problem(input) {
   for (const [key, name] of Object.entries(need)) {
     if (!(Number.isFinite(input[key]) && input[key] > 0)) return `Enter a ${name} above zero.`;
   }
-  if (!['length', 'width', 'height', 'weight'].every((k) => Number.isFinite(input.pkg?.[k]) && input.pkg[k] > 0)) {
+  if (!hasRates(input.market)) {
+    const f = input.fees || {};
+    if (!(f.fulfilment > 0)) return 'Enter Amazon’s fulfilment fee per unit. Amazon’s own revenue calculator shows it for your size.';
+    if (!(f.referral >= 0 && f.referral < 1)) return 'Enter Amazon’s referral fee as a percentage.';
+    if (!(f.tax >= 0 && f.tax < 1)) return 'Enter the sales tax included in the price, in percent. Use 0 if you don’t pay it.';
+  } else if (!['length', 'width', 'height', 'weight'].every((k) => Number.isFinite(input.pkg?.[k]) && input.pkg[k] > 0)) {
     return 'Enter the packed length, width, height and weight, all above zero.';
   }
-  if (sizeTier(input.pkg).tier === 'Oversize') return 'This package is oversize. MarketBadger does not price oversize items yet.';
+  if (hasRates(input.market) && sizeTier(input.pkg, input.market).tier === 'Oversize') return 'This package is oversize. MarketBadger does not price oversize items yet.';
   const e = input.entrant;
   if (e && !(e.low > 0 && e.high >= e.low)) return 'Your own sales range needs a low figure above zero and a high figure at least as big.';
   return null;
 }
 
 /**
- * input: { price, landed, landedIsQuote, budget, firstOrder, category, pkg, listings, entrant? }
+ * input: { market?, price, landed, landedIsQuote, budget, firstOrder, category, pkg, listings, entrant?, fees? }
  */
 function judge(input) {
   const wrong = problem(input);
   if (wrong) throw new Error(wrong);
+  const { exact, whole } = moneyFor(input.market);
   const niche = readNiche(input.listings || []);
   const entrant = input.entrant || niche.entrant;
   const unit = unitEconomics(input);
@@ -448,7 +583,7 @@ function judge(input) {
 
   if (!entrant) {
     add('gap', `Not enough sales evidence. ${niche.badged} of ${niche.listings} listings show Amazon's "bought in past month" badge, and at least 3 are needed. Add more listings, or enter your own sales range.`);
-    if (unit.beforeAds <= 0) add('stop', `You lose ${usd(-unit.beforeAds)} on every unit before spending anything on ads.`);
+    if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
     return finish(unit.beforeAds <= 0 ? 'leave' : 'proof');
   }
 
@@ -456,14 +591,14 @@ function judge(input) {
   const launch = simulateLaunch(p);
   const affordable = launch.upFront <= input.budget;
 
-  if (unit.beforeAds <= 0) add('stop', `You lose ${usd(-unit.beforeAds)} on every unit before spending anything on ads.`);
-  if (!affordable) add('stop', `The first order and setup cost $${Math.round(launch.upFront).toLocaleString('en-US')}, which is more than your $${Math.round(input.budget).toLocaleString('en-US')} budget.`);
+  if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
+  if (!affordable) add('stop', `The first order and setup cost ${whole(launch.upFront)}, which is more than your ${whole(input.budget)} budget.`);
   if (launch.chanceOfProfit < RULES.leaveIt) {
     add('stop', `Only ${pct(launch.chanceOfProfit)} of simulated launches ended the year with more money than you started with.`);
   }
 
   if (unit.beforeAds > 0 && unit.adCostPerAdSale > unit.beforeAds) {
-    add('check', `A sale from an ad costs about ${usd(unit.adCostPerAdSale)}, but a unit only earns ${usd(unit.beforeAds)}. Ad sales lose money until organic sales carry them.`);
+    add('check', `A sale from an ad costs about ${exact(unit.adCostPerAdSale)}, but a unit only earns ${exact(unit.beforeAds)}. Ad sales lose money until organic sales carry them.`);
   }
   if (launch.chanceLoseHalf > RULES.maxLoseHalf) add('check', `${pct(launch.chanceLoseHalf)} of simulated launches lost more than half your budget.`);
   if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
@@ -473,7 +608,7 @@ function judge(input) {
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);
 
   if (niche.reviewed >= 5 && niche.youngWinners > 0) add('good', `${niche.youngWinners} listing${niche.youngWinners > 1 ? 's' : ''} under 200 reviews already sell${niche.youngWinners > 1 ? '' : 's'} 100+ a month, so newcomers can break in.`);
-  if (unit.beforeAds > unit.adCostPerAdSale) add('good', `Even a sale from an ad makes money: ${usd(unit.beforeAds)} earned against about ${usd(unit.adCostPerAdSale)} of ads.`);
+  if (unit.beforeAds > unit.adCostPerAdSale) add('good', `Even a sale from an ad makes money: ${exact(unit.beforeAds)} earned against about ${exact(unit.adCostPerAdSale)} of ads.`);
 
   const stopped = reasons.some((r) => r.level === 'stop');
   const strong = launch.chanceOfProfit >= RULES.digIn && launch.chanceLoseHalf <= RULES.maxLoseHalf;
@@ -483,11 +618,11 @@ function judge(input) {
   const flips = [];
   if (!strong && affordable) {
     const landed = flip(p, 'landed', input.landed, 0.25 * input.landed);
-    if (landed) flips.push({ key: 'landed', value: landed, text: `Land it for ${usd(landed)} or less instead of ${usd(input.landed)}` });
+    if (landed) flips.push({ key: 'landed', value: landed, text: `Land it for ${exact(landed)} or less instead of ${exact(input.landed)}` });
     const price = flip(p, 'price', input.price, 1.6 * input.price);
-    if (price) flips.push({ key: 'price', value: price, text: `Sell it for ${usd(price)} or more instead of ${usd(input.price)}` });
+    if (price) flips.push({ key: 'price', value: price, text: `Sell it for ${exact(price)} or more instead of ${exact(input.price)}` });
   }
-  if (!affordable) flips.push({ key: 'budget', value: launch.upFront, text: `Order fewer units, or bring at least $${Math.ceil(launch.upFront).toLocaleString('en-US')}` });
+  if (!affordable) flips.push({ key: 'budget', value: launch.upFront, text: `Order fewer units, or bring at least ${whole(Math.ceil(launch.upFront))}` });
 
   return finish(stopped ? 'leave' : strong && !blocked ? 'dig' : 'proof', { launch, flips });
 }
@@ -495,5 +630,5 @@ function judge(input) {
 return { RULES, maxLanded, problem, judge };
 })();
 
-return { ...fees, ...demand, ...launch, ...verdict };
+return { ...markets, ...fees, ...demand, ...launch, ...verdict };
 })();

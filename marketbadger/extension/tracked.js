@@ -1,4 +1,4 @@
-const { badgeRange } = MarketBadgerEngine;
+const { badgeRange, MARKETS, moneyFor } = MarketBadgerEngine;
 const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
 const whole = (n) => Math.round(n).toLocaleString('en-US');
 const latest = (readings, at) => [...readings].reverse().find((r) => r[at] != null)?.[at] ?? null;
@@ -21,17 +21,18 @@ async function draw() {
   document.querySelector('tbody').replaceChildren(...items.map((i) => {
     const r = i.readings;
     const [price, reviews, badge] = [1, 2, 3].map((at) => latest(r, at));
-    const usd = (n) => `$${n.toFixed(2)}`;
+    const { host } = MARKETS[i.market || 'US'];
+    const { exact } = moneyFor(i.market);
     return el('tr', {},
-      el('td', {}, el('a', { href: `https://www.amazon.com/dp/${encodeURIComponent(i.asin)}`, target: '_blank', rel: 'noopener', textContent: i.title || i.asin })),
-      el('td', {}, price == null ? 'not shown' : usd(price), el('small', { textContent: change(r, 1, usd) })),
+      el('td', {}, el('a', { href: `https://${host}/dp/${encodeURIComponent(i.asin)}`, target: '_blank', rel: 'noopener', textContent: i.title || i.asin }), el('small', { textContent: host.replace('www.', '') })),
+      el('td', {}, price == null ? 'not shown' : exact(price), el('small', { textContent: change(r, 1, exact) })),
       el('td', {}, sold(badge), el('small', { textContent: change(r, 3, (n) => `${whole(n)}+`) })),
       el('td', {}, reviews == null ? 'not shown' : whole(reviews), el('small', { textContent: change(r, 2, whole) })),
       el('td', {}, String(r.length), el('small', { textContent: `since ${r[0][0]}` })),
       el('td', {}, el('button', { type: 'button', textContent: 'Stop', ariaLabel: `Stop tracking ${i.title}`, onclick: async (e) => {
         // Stopping deletes the history, so ask once in place.
         if (e.target.textContent === 'Stop') { e.target.textContent = 'Delete its history?'; return; }
-        await MarketBadgerTracker.stop(i.asin);
+        await MarketBadgerTracker.stop(i);
         draw();
       } })));
   }));

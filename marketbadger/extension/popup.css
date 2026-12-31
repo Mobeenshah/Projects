@@ -18,3 +18,4 @@ button { font: 600 14px system-ui, sans-serif; width: 100%; min-height: 40px; ma
 .quiet { background: none; color: var(--ink); }
 :focus-visible { outline: 3px solid var(--hot); outline-offset: 1px; }
 .note { font-size: 13px; color: var(--soft); margin: 6px 0 0; }
+label i { font-style: normal; }

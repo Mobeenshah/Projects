@@ -21,12 +21,21 @@ Open http://127.0.0.1:4173. In Chrome or Edge, the install icon in the address b
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose the `extension` folder.
-3. Search for a product on amazon.com and rest your pointer on any result. The panel fills in by itself.
+3. Search for a product on any Amazon store and rest your pointer on any result. The panel fills in by itself.
 4. Open **My numbers** in the panel once and enter your budget. It remembers.
 
-**Track this product** keeps its price, reviews and sales figure in your browser, with no limit, and exports to a spreadsheet. **Full analysis** opens the web app, so that one needs `npm start` running.
+**Track this product** keeps its price, reviews and sales figure in your browser, with no limit, and exports to a spreadsheet. **Full analysis** opens inside the plugin. Nothing else has to be running.
 
 After changing the plugin's files, press the reload arrow on `chrome://extensions` and refresh Amazon.
+
+### What works where
+
+| Store | Price, sales range, reviews, tracking | “Pay up to” |
+|---|---|---|
+| amazon.com, amazon.ca | Yes | Yes, with the 2027 fees built in |
+| The other 21 stores | Yes | After you type Amazon's fulfilment fee once, in **My numbers** |
+
+Budgets are kept apart by country. Outside the US, starting setup and ad costs are US figures converted at end-2026 exchange rates, not local research. The sales-badge wording is confirmed for English, German, French, Dutch and Japanese; the other languages are best guesses in `extension/reader.js`.
 
 ## Turn on product lookup
 
@@ -44,10 +53,10 @@ Never put the key in a file you commit. Don't put the server online with a key u
 
 | Checked | Not checked |
 |---|---|
-| 17 automated tests: fees, verdicts, server | The plugin on real Amazon pages |
+| 20 automated tests: fees, verdicts, server | Real Amazon pages, except one screenshot of amazon.com |
 | Eight fulfilment fees against an independent 2027 table | Lookup with a real Keepa key |
 | Web app in Chromium at phone and desktop widths | Safari, Firefox, real phones |
-| Plugin in Chromium on made-up pages | **Whether the odds match real launches** |
+| Plugin in Chromium on made-up US, Canadian, German and Japanese pages | **Whether the odds match real launches** |
 
 ## Where things are
 
@@ -56,13 +65,13 @@ Never put the key in a file you commit. Don't put the server online with a key u
 | `core/` | The engine: fees, demand, launch simulation, verdict. Used by everything else |
 | `web/` | The app |
 | `server/` | Serves the app and talks to Keepa |
-| `extension/` | The Chrome plugin. `extension/engine.js` is made from `core/`, so edit `core/` instead |
+| `extension/` | The Chrome plugin. `engine.js` and `app.*` are made from `core/` and `web/`, so edit those instead |
 | `test/`, `scripts/` | Tests, build and icons |
 
 ```
 npm test                  engine and server tests
-npm run build             refresh the plugin's copy of the engine, make the demo pages
-npm run test:extension    plugin check; needs Playwright and a running app
+npm run build             refresh the plugin's copies of the engine and the app, make the demo pages
+npm run test:extension    plugin check; needs Playwright
 ```
 
 **When Amazon changes its fees** (usually January), update `core/fees.js`. **To rename the product**, search the folder for "MarketBadger".

@@ -1,9 +1,10 @@
-const { judge, problem, readNiche, CATEGORIES } = MarketBadgerEngine;
+const { judge, problem, readNiche, CATEGORIES, MARKETS, marketOf, keyFor, moneyFor, unitsFor, feesFrom, hasRates } = MarketBadgerEngine;
 const $ = (id) => document.getElementById(id);
-const NUMBERS = ['price', 'landed', 'budget', 'firstOrder', 'length', 'width', 'height', 'weight'];
+const NUMBERS = ['price', 'landed', 'budget', 'firstOrder', 'length', 'width', 'height', 'weight', 'amazonFee', 'referralPct', 'taxPct'];
 
 let listings = [];
 let query = '';
+let market = 'US';
 
 const median = (values) => { const v = values.filter((n) => n > 0).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : ''; };
 const readForm = () => ({
@@ -13,7 +14,7 @@ const readForm = () => ({
 
 function draw() {
   const f = readForm();
-  const input = { ...f, pkg: { length: f.length, width: f.width, height: f.height, weight: f.weight }, listings };
+  const input = { ...f, market, fees: hasRates(market) ? undefined : feesFrom(f), pkg: { length: f.length, width: f.width, height: f.height, weight: f.weight }, listings };
   const wrong = problem(input);
   const r = wrong ? null : judge(input);
   $('verdict').textContent = r ? r.label : 'Not yet';
@@ -36,23 +37,29 @@ function describe(found) {
 
 async function main() {
   $('category').replaceChildren(...Object.keys(CATEGORIES).map((c) => Object.assign(document.createElement('option'), { textContent: c })));
-  const store = await chrome.storage.local.get(['form', 'list']);
-  for (const id of NUMBERS) if (store.form?.[id] != null) $(id).value = store.form[id];
-  $('category').value = CATEGORIES[store.form?.category] ? store.form.category : 'Home & Kitchen';
-
   const asked = Number(new URLSearchParams(location.search).get('tab')); // used by the automated test
   const tabId = asked || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   let found;
+  try { market = marketOf(new URL((await chrome.tabs.get(tabId)).url).host) || 'US'; } catch { /* a page the plugin may not see */ }
+  const [formKey, ownKey, listKey] = ['form', 'ownNumbers', 'list'].map((name) => keyFor(name, market));
+  const { [formKey]: form = {}, [listKey]: saved = [] } = await chrome.storage.local.get([formKey, listKey]);
+  const start = { referralPct: 15, taxPct: MARKETS[market].tax ?? '', ...form };
+  for (const id of NUMBERS) if (start[id] != null) $(id).value = start[id];
+  $('category').value = CATEGORIES[form.category] ? form.category : 'Home & Kitchen';
+  for (const [cls, text] of Object.entries({ cur: moneyFor(market).symbol, size: unitsFor(market).size, weight: unitsFor(market).weight })) {
+    for (const n of document.querySelectorAll(`i.${cls}`)) n.textContent = text;
+  }
+  for (const n of document.querySelectorAll('.own')) n.hidden = hasRates(market);
+  for (const n of document.querySelectorAll('.pkg')) n.hidden = !hasRates(market);
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['reader.js'] });
     [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.MarketBadgerReader.readPage() });
   } catch { found = null; }
   if (!found || found.kind === 'none') {
-    $('page').textContent = found?.why || 'Open a search on www.amazon.com, then click the button again. Other Amazon sites are not supported yet.';
+    $('page').textContent = found?.why || 'Open a search on any Amazon site, then click the button again.';
     return;
   }
 
-  const saved = store.list || [];
   if (found.kind === 'search') {
     listings = found.listings;
     query = found.query;
@@ -63,14 +70,14 @@ async function main() {
     $('clear').hidden = !saved.length;
     $('add').onclick = async () => {
       listings = [...saved, found.listings[0]];
-      await chrome.storage.local.set({ list: listings });
+      await chrome.storage.local.set({ [listKey]: listings });
       $('add').hidden = true;
       $('clear').hidden = false;
       describe(found); draw();
     };
     $('clear').onclick = async () => {
       listings = [];
-      await chrome.storage.local.set({ list: [] });
+      await chrome.storage.local.set({ [listKey]: [] });
       $('clear').hidden = true;
       describe(found); draw();
     };
@@ -81,10 +88,10 @@ async function main() {
   $('tool').hidden = false;
   draw();
   $('form').addEventListener('submit', (e) => e.preventDefault());
-  $('form').addEventListener('input', () => { draw(); chrome.storage.local.set({ form: readForm(), ownNumbers: true }); });
+  $('form').addEventListener('input', () => { draw(); chrome.storage.local.set({ [formKey]: readForm(), [ownKey]: true }); });
   $('open').onclick = () => {
-    const idea = { form: { name: query, ...readForm() }, listings };
-    chrome.tabs.create({ url: `${globalThis.MARKETBADGER_APP}#idea=${encodeURIComponent(JSON.stringify(idea))}` });
+    const idea = { form: { name: query, market, ...readForm() }, listings };
+    chrome.tabs.create({ url: `${chrome.runtime.getURL('app.html')}#idea=${encodeURIComponent(JSON.stringify(idea))}` });
   };
 }
 

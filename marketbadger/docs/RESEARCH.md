@@ -116,7 +116,7 @@ This is my reading, not legal advice. Have a lawyer check it before you charge m
 | **Keepa** | Its terms (16 November 2026, section 18) allow its data and derived results in your paid product. You can't resell the raw data or put the key in the app or plugin. |
 | **Amazon's seller API** | Its policy bans using or promoting outside services that supply data taken from Amazon. **Don't combine it with Keepa** in one product without written advice. |
 | **Users' results** | The same policy bans combining data across users, so the scoreboard must use results that users type in themselves. |
-| **Chrome Web Store** | One clear purpose, no downloaded code, no selling of user data. The plugin asks for storage, scripting and access to amazon.com only. |
+| **Chrome Web Store** | One clear purpose, no downloaded code, no selling of user data. The plugin asks for storage, scripting and access to the 23 Amazon stores only. |
 
 ## The name
 

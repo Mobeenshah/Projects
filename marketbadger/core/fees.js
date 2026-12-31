@@ -1,14 +1,19 @@
-// Amazon US fees, 2027 non-peak rate card (effective 15 January 2027).
-// Sources, read 24 December 2026:
+// Amazon fees in the US and Canada, 2027 non-peak rate cards (effective 15 January 2027).
+// US packages are in inches and pounds, Canadian ones in centimetres and kilograms.
+// US sources, read 24 December 2026:
 //   fulfilment   sellercentral.amazon.com/gp/help/external/GABBX6GZPA8MSZGW
 //   size tiers   sellercentral.amazon.com/help/hub/reference/external/GG5KW835AHDJCH8W
 //   referral     sellercentral.amazon.com/gp/help/external/G200336920
 //   storage      sellercentral.amazon.com/help/hub/reference/external/GVZX6EAEL2KZ3SGA
+// Canadian sources, read 31 December 2026: the same pages on sellercentral.amazon.ca, size tiers at
+//   sellercentral.amazon.ca/gp/help/external/G59RXFJCSKH9E9PK, storage and the under-CAD-14 rate at
+//   sell.amazon.ca/pricing. The 2027 tier limits were cross-checked on two independent sites.
 // Stock sourced today sells after 15 January, so the 2026 card is left out on purpose.
 // NOT covered: apparel fulfilment rates, dangerous goods, holiday peak rates, oversize.
 // Update this file each time Amazon changes its card, and bump RATE_CARD.
 
-export const RATE_CARD = '2027 US non-peak (from 15 Jan 2027)';
+export const RATE_CARD = '2027 US and Canada non-peak (from 15 Jan 2027)';
+export const hasRates = (market = 'US') => market === 'US' || market === 'CA';
 
 const SURCHARGE = 0.035; // fuel and logistics surcharge, in force since 17 April 2026
 const DIM_DIVISOR = 139;
@@ -58,16 +63,31 @@ export const CATEGORIES = {
   'Everything Else': flat(0.15),
 };
 
+// Canada: only the categories that differ from the US list above.
+const CANADA = {
+  'Beauty, Health & Personal Care': { mode: 'whole', bands: [[15, 0.08], [Infinity, 0.15]] },
+  'Baby Products': { mode: 'whole', bands: [[15, 0.08], [Infinity, 0.15]] },
+  'Grocery & Gourmet': { mode: 'whole', bands: [[20, 0.08], [Infinity, 0.15]], minimum: 0 },
+  'Furniture': { mode: 'portion', bands: [[250, 0.15], [Infinity, 0.10]] },
+};
+// [max grams, fee]
+const CA_SMALL = [[100, 4.53], [200, 4.78], [300, 5.09], [400, 5.36], [500, 5.70]];
+const CA_LARGE = [
+  [100, 6.01], [200, 6.21], [300, 6.46], [400, 6.83], [500, 7.34], [600, 7.51], [700, 7.83], [800, 8.07],
+  [900, 8.37], [1000, 8.62], [1100, 8.71], [1200, 8.97], [1300, 9.18], [1400, 9.43], [1500, 9.74],
+];
+const CA_BULKY = [['Small bulky', [95, 70, 50], 15.66], ['Large bulky', [150, 85, 85], 19.60]]; // + $0.48 per 500 g above the first
+
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-function categoryRule(category) {
-  const rule = CATEGORIES[category];
+function categoryRule(category, market = 'US') {
+  const rule = (market === 'CA' && CANADA[category]) || CATEGORIES[category];
   if (!rule) throw new Error(`Unknown category: ${category}`);
   return rule;
 }
 
-export function referralFee(price, category) {
-  const { mode, bands, minimum = 0.30 } = categoryRule(category);
+export function referralFee(price, category, market = 'US') {
+  const { mode, bands, minimum = market === 'CA' ? 0.40 : 0.30 } = categoryRule(category, market);
   let fee = 0;
   if (mode === 'whole') {
     fee = price * bands.find(([upTo]) => price <= upTo)[1];
@@ -81,38 +101,56 @@ export function referralFee(price, category) {
   return round2(Math.max(fee, minimum));
 }
 
-/** Size tier and billed weight for one packaged unit: inches and pounds. */
-export function sizeTier({ length, width, height, weight }) {
+/** Size tier and billed weight for one packaged unit, in the store's own units. */
+export function sizeTier({ length, width, height, weight }, market = 'US') {
   const sides = [length, width, height].map(Number).sort((a, b) => b - a);
   if (!sides.every((s) => s > 0) || !(weight > 0)) {
     throw new Error('Package length, width, height and weight must all be above zero.');
   }
   const [longest, median, shortest] = sides;
   const fits = (max) => longest <= max[0] && median <= max[1] && shortest <= max[2];
+  if (market === 'CA') {
+    // Limits are on the real weight. The fee is charged on the larger of real and dimensional weight.
+    const billed = Math.max(weight, (longest * median * shortest) / 5000);
+    if (weight <= 0.5 && fits([38, 27, 2])) return { tier: 'Small standard', billed };
+    if (weight <= 9 && fits([45, 35, 20])) return { tier: 'Large standard', billed };
+    const match = weight <= 23 && longest + 2 * (median + shortest) <= 330 && CA_BULKY.find(([, max]) => fits(max));
+    return { tier: match ? match[0] : 'Oversize', billed };
+  }
   const dimWeight = (longest * median * shortest) / DIM_DIVISOR;
 
-  if (weight <= 1 && fits([15, 12, 0.75])) return { tier: 'Small standard', billedLb: weight };
+  if (weight <= 1 && fits([15, 12, 0.75])) return { tier: 'Small standard', billed: weight };
 
   const billedStandard = Math.max(weight, dimWeight);
-  if (billedStandard <= 20 && fits([18, 14, 8])) return { tier: 'Large standard', billedLb: billedStandard };
+  if (billedStandard <= 20 && fits([18, 14, 8])) return { tier: 'Large standard', billed: billedStandard };
 
   // Amazon assumes at least 2 inches of width and height for bulky items.
   const billedBulky = Math.max(weight, (longest * Math.max(median, 2) * Math.max(shortest, 2)) / DIM_DIVISOR);
   if (billedBulky <= 50 && longest + 2 * (median + shortest) <= 130) {
     const match = BULKY.find(([, max]) => fits(max));
-    if (match) return { tier: match[0], billedLb: billedBulky };
+    if (match) return { tier: match[0], billed: billedBulky };
   }
-  return { tier: 'Oversize', billedLb: billedBulky };
+  return { tier: 'Oversize', billed: billedBulky };
 }
 
-export function fulfilmentFee(price, pkg, category) {
-  const { tier, billedLb } = sizeTier(pkg);
+export function fulfilmentFee(price, pkg, category, market = 'US') {
+  const { tier, billed } = sizeTier(pkg, market);
   if (tier === 'Oversize') throw new Error('This package is oversize. MarketBadger does not price oversize items yet.');
+  const done = (base) => ({ tier, billed: round2(billed), fee: round2(base * (1 + SURCHARGE)) });
+  if (market === 'CA') {
+    const grams = billed * 1000;
+    const extra = (from, step) => Math.max(0, Math.ceil((grams - from) / step - 1e-9));
+    const low = price < 14 ? 0.80 : 0;
+    const bulky = CA_BULKY.find(([name]) => name === tier);
+    if (bulky) return done(bulky[2] + 0.48 * extra(500, 500) - low);
+    const row = (tier === 'Small standard' ? CA_SMALL : CA_LARGE).find(([max]) => grams <= max + 1e-6);
+    return done((row ? row[1] : 10.47 + 0.09 * extra(1500, 100)) - low);
+  }
   // Items at exactly $10 and $50 belong to the middle band.
   let band = price < 10 ? 0 : price <= 50 ? 1 : 2;
   if (band === 0 && categoryRule(category).noLowPrice) band = 1;
 
-  const ounces = billedLb * 16;
+  const ounces = billed * 16;
   let base;
   if (tier === 'Small standard') {
     base = SMALL_STANDARD.find(([max]) => ounces <= max + 1e-9)[band + 1];
@@ -121,15 +159,17 @@ export function fulfilmentFee(price, pkg, category) {
     base = row ? row[band + 1] : LARGE_STANDARD_OVER_3LB[band] + 0.08 * Math.ceil((ounces - 48) / 4 - 1e-9);
   } else {
     const row = BULKY.find(([name]) => name === tier);
-    base = (band === 0 ? row[2] : row[3]) + 0.39 * Math.max(0, Math.ceil(billedLb - 1 - 1e-9));
+    base = (band === 0 ? row[2] : row[3]) + 0.39 * Math.max(0, Math.ceil(billed - 1 - 1e-9));
   }
-  return { tier, billedLb: round2(billedLb), fee: round2(base * (1 + SURCHARGE)) };
+  return done(base);
 }
 
 /** One month of storage for one unit, January to September rate, stock under 181 days old. */
-export function monthlyStorage(pkg) {
+export function monthlyStorage(pkg, market = 'US') {
+  const standard = sizeTier(pkg, market).tier.endsWith('standard');
+  if (market === 'CA') return ((pkg.length * pkg.width * pkg.height) / 1e6) * (standard ? 40 : 28);
   const cubicFeet = (pkg.length * pkg.width * pkg.height) / 1728;
-  return cubicFeet * (sizeTier(pkg).tier.endsWith('standard') ? 0.78 : 0.56);
+  return cubicFeet * (standard ? 0.78 : 0.56);
 }
 
 // Amazon's top-level category names -> fee category. Names that mix several fee
@@ -141,6 +181,7 @@ const ROOTS = {
   'Office Products': 'Office Products', 'Beauty & Personal Care': 'Beauty, Health & Personal Care',
   'Health & Household': 'Beauty, Health & Personal Care', 'Baby Products': 'Baby Products', 'Baby': 'Baby Products',
   'Grocery & Gourmet Food': 'Grocery & Gourmet', 'Automotive': 'Automotive & Powersports',
+  'Home': 'Home & Kitchen', 'Kitchen': 'Home & Kitchen', 'Health & Personal Care': 'Beauty, Health & Personal Care',
   'Industrial & Scientific': 'Business, Industrial & Scientific', 'Musical Instruments': 'Musical Instruments',
 };
 export const feeCategory = (amazonName) => ROOTS[(amazonName || '').trim()] || null;

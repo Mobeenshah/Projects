@@ -1,5 +1,6 @@
 // npm run build
 //   extension/engine.js    the engine in one file, because content scripts cannot use modules
+//   extension/app.*        the web app as a page of the plugin, so full analysis needs no server
 //   dist/demo.html         the whole web app in one file, without product lookup
 //   dist/hover-demo.html   the real side panel on a made-up shop page
 
@@ -10,7 +11,7 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 
 // Joins the modules: each keeps its own scope and hands its exports to the next one.
 let script = '';
-for (const name of ['fees', 'demand', 'launch', 'verdict']) {
+for (const name of ['markets', 'fees', 'demand', 'launch', 'verdict']) {
   const source = await read(`core/${name}.js`);
   const names = [...source.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1]);
   const body = source
@@ -19,10 +20,10 @@ for (const name of ['fees', 'demand', 'launch', 'verdict']) {
   script += `const ${name} = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();\n\n`;
 }
 await writeFile(new URL('extension/engine.js', root),
-  `// Made by npm run build from core/. Change core/ instead.\nglobalThis.MarketBadgerEngine = (() => {\n${script}return { ...fees, ...demand, ...launch, ...verdict };\n})();\n`);
+  `// Made by npm run build from core/. Change core/ instead.\nglobalThis.MarketBadgerEngine = (() => {\n${script}return { ...markets, ...fees, ...demand, ...launch, ...verdict };\n})();\n`);
 
 const app = (await read('web/app.js'))
-  .replace(/^import \{([^}]+)\} from .*;$/m, 'const {$1} = { ...fees, ...demand, ...launch, ...verdict };')
+  .replace(/^import \{([^}]+)\} from .*;$/m, 'const {$1} = { ...markets, ...fees, ...demand, ...launch, ...verdict };')
   .replace('const LOOKUP = true;', 'const LOOKUP = false;');
 script += app;
 if (/^\s*(import|export) /m.test(script)) throw new Error('A module line was left in the demo script.');
@@ -37,10 +38,19 @@ const page = (await read('web/index.html'))
 await mkdir(new URL('dist/', root), { recursive: true });
 await writeFile(new URL('dist/demo.html', root), page);
 
+// Plugin pages may not hold scripts inside the page, and this one loads nothing from the internet.
+const face = (family, file, weight) => `@font-face { font-family: '${family}'; font-weight: ${weight}; src: url(fonts/${file}.woff2); }\n`;
+await writeFile(new URL('extension/app.js', root), `// Made by npm run build from core/ and web/. Change those instead.\n(() => {\n${script}\n})();\n`);
+await writeFile(new URL('extension/app.css', root), `/* Made by npm run build from web/style.css. */\n${face('Instrument Sans', 'instrument-sans-latin-400-normal', 400)}${face('Instrument Sans', 'instrument-sans-latin-600-normal', 600)}${face('Sofia Sans Condensed', 'sofia-sans-condensed-latin-800-normal', 800)}${css}`);
+await writeFile(new URL('extension/app.html', root), (await read('web/index.html'))
+  .replace(/<link rel="(manifest|apple-touch-icon)"[^>]*>\n|<link rel="stylesheet" href="https:[^>]*>\n|<meta name="claude:search"[^>]*>\n/g, '')
+  .replace('/icon.svg', 'icons/48.png').replace('/style.css', 'app.css')
+  .replace('<script type="module" src="/app.js">', '<script src="app.js">'));
+
 let hover = await read('scripts/hover-demo.html');
 for (const file of ['engine', 'reader', 'tracker', 'panel']) {
   const code = await read(`extension/${file}.js`);
   hover = hover.replace(`<script src="${file}.js"></script>`, () => `<script>\n${code}</script>`);
 }
 await writeFile(new URL('dist/hover-demo.html', root), hover);
-console.log('Built extension/engine.js, dist/demo.html and dist/hover-demo.html');
+console.log('Built extension/engine.js, extension/app.html, dist/demo.html and dist/hover-demo.html');

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MarketBadger",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Point at a product on Amazon and see what you could pay for it, worked out against your own budget.",
   "minimum_chrome_version": "111",
   "permissions": [
@@ -9,15 +9,58 @@
     "storage"
   ],
   "host_permissions": [
-    "https://www.amazon.com/*"
+    "https://www.amazon.com/*",
+    "https://www.amazon.ca/*",
+    "https://www.amazon.co.uk/*",
+    "https://www.amazon.de/*",
+    "https://www.amazon.fr/*",
+    "https://www.amazon.it/*",
+    "https://www.amazon.es/*",
+    "https://www.amazon.nl/*",
+    "https://www.amazon.com.be/*",
+    "https://www.amazon.ie/*",
+    "https://www.amazon.se/*",
+    "https://www.amazon.pl/*",
+    "https://www.amazon.com.tr/*",
+    "https://www.amazon.com.mx/*",
+    "https://www.amazon.com.br/*",
+    "https://www.amazon.ae/*",
+    "https://www.amazon.sa/*",
+    "https://www.amazon.eg/*",
+    "https://www.amazon.co.za/*",
+    "https://www.amazon.in/*",
+    "https://www.amazon.co.jp/*",
+    "https://www.amazon.sg/*",
+    "https://www.amazon.com.au/*"
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://www.amazon.com/*"
+        "https://www.amazon.com/*",
+        "https://www.amazon.ca/*",
+        "https://www.amazon.co.uk/*",
+        "https://www.amazon.de/*",
+        "https://www.amazon.fr/*",
+        "https://www.amazon.it/*",
+        "https://www.amazon.es/*",
+        "https://www.amazon.nl/*",
+        "https://www.amazon.com.be/*",
+        "https://www.amazon.ie/*",
+        "https://www.amazon.se/*",
+        "https://www.amazon.pl/*",
+        "https://www.amazon.com.tr/*",
+        "https://www.amazon.com.mx/*",
+        "https://www.amazon.com.br/*",
+        "https://www.amazon.ae/*",
+        "https://www.amazon.sa/*",
+        "https://www.amazon.eg/*",
+        "https://www.amazon.co.za/*",
+        "https://www.amazon.in/*",
+        "https://www.amazon.co.jp/*",
+        "https://www.amazon.sg/*",
+        "https://www.amazon.com.au/*"
       ],
       "js": [
-        "config.js",
         "engine.js",
         "reader.js",
         "tracker.js",
@@ -38,10 +81,33 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "tracked.html"
+        "tracked.html",
+        "app.html"
       ],
       "matches": [
-        "https://www.amazon.com/*"
+        "https://www.amazon.com/*",
+        "https://www.amazon.ca/*",
+        "https://www.amazon.co.uk/*",
+        "https://www.amazon.de/*",
+        "https://www.amazon.fr/*",
+        "https://www.amazon.it/*",
+        "https://www.amazon.es/*",
+        "https://www.amazon.nl/*",
+        "https://www.amazon.com.be/*",
+        "https://www.amazon.ie/*",
+        "https://www.amazon.se/*",
+        "https://www.amazon.pl/*",
+        "https://www.amazon.com.tr/*",
+        "https://www.amazon.com.mx/*",
+        "https://www.amazon.com.br/*",
+        "https://www.amazon.ae/*",
+        "https://www.amazon.sa/*",
+        "https://www.amazon.eg/*",
+        "https://www.amazon.co.za/*",
+        "https://www.amazon.in/*",
+        "https://www.amazon.co.jp/*",
+        "https://www.amazon.sg/*",
+        "https://www.amazon.com.au/*"
       ]
     }
   ],
