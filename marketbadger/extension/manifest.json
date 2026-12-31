@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MarketBadger",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Point at a product on Amazon and see what you could pay for it, worked out against your own budget.",
   "minimum_chrome_version": "111",
   "permissions": [
@@ -44,5 +44,8 @@
         "https://www.amazon.com/*"
       ]
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

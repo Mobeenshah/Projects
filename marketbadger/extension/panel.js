@@ -24,6 +24,7 @@
   let hidden = false;
   let timer = 0;
   let resting = null;
+  let opened = false; // by hand, from the tab at the edge of the page
   let docked = false; // search and product pages make room for the panel, so it never covers a product
 
   const field = (id, label, props = {}) => el('label', {}, label, el('input', { id, type: 'number', min: '0', step: 'any', ...props }));
@@ -75,13 +76,14 @@
   for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
 
   function place() {
-    panel.hidden = hidden || !(product || docked);
-    tab.hidden = !hidden;
+    panel.hidden = hidden || !(product || docked || opened);
+    tab.hidden = !panel.hidden; // one of the two always shows, so it is clear the plugin is running
     const room = docked && !hidden && innerWidth > 900;
     document.documentElement.style.marginRight = room ? `${WIDTH + 20}px` : '';
   }
   function setHidden(value) {
     hidden = value;
+    opened = !value;
     save({ panelHidden: value });
     place();
     draw();
@@ -179,7 +181,7 @@
     clearTimeout(timer);
     if (e.target === host) return;
     const card = cardAt(e.target);
-    if (!card && !docked && !panel.hidden) timer = setTimeout(() => { panel.hidden = true; }, LEAVE_MS);
+    if (!card && !docked && !opened && !panel.hidden) timer = setTimeout(() => { product = null; place(); }, LEAVE_MS);
     if (!card || (card === resting && !panel.hidden)) return;
     timer = setTimeout(() => { resting = card; look(card); }, REST_MS);
   }, { passive: true });
@@ -205,6 +207,7 @@
     ownNumbers = Boolean(store.ownNumbers);
     for (const k of NUMBERS) root.getElementById(k).value = mine[k];
     category.value = mine.category;
+    document.getElementById('marketbadger')?.remove(); // left behind by an earlier version
     document.body.append(host);
     hidden = Boolean(store.panelHidden);
     addEventListener('resize', place);
