@@ -9,14 +9,11 @@ const { join } = require('node:path');
 const SRC = join(__dirname, '../extension');
 const EXT = fs.mkdtempSync(join(require('node:os').tmpdir(), 'marketbadger-'));
 fs.cpSync(SRC, EXT, { recursive: true });
-const man = JSON.parse(fs.readFileSync(EXT + '/manifest.json'));
-man.host_permissions = ['https://www.amazon.com/*', 'http://127.0.0.1/*'];
-fs.writeFileSync(EXT + '/manifest.json', JSON.stringify(man));
 
-const card = (a, t, p, r, b, ad) => `<div data-component-type="s-search-result" data-asin="${a}">${ad ? '<span class="puis-sponsored-label-text">Sponsored</span>' : ''}<h2><a><span>${t}</span></a></h2><div data-cy="reviews-block"><a href="#"><i>4.5 out of 5 stars</i></a><a href="/x#customerReviews"><span>${r}</span></a></div>${b ? `<span>${b}+ bought in past month</span>` : ''}<span class="a-price a-text-price"><span class="a-offscreen">$99.00</span></span><span class="a-price"><span class="a-offscreen">$${p}</span></span></div>`;
+const card = (a, t, p, r, b, ad) => `<div data-component-type="s-search-result" data-asin="${a}" style="width:300px;height:220px;float:left"><img alt="" width="80" height="80">${ad ? '<span class="puis-sponsored-label-text">Sponsored</span>' : ''}<h2><a><span>${t}</span></a></h2><div data-cy="reviews-block"><a href="#"><i>4.5 out of 5 stars</i></a><a href="/x#customerReviews"><span>${r}</span></a></div>${b ? `<span>${b}+ bought in past month</span>` : ''}<span class="a-price a-text-price"><span class="a-offscreen">$99.00</span></span><span class="a-price"><span class="a-offscreen">$${p}</span></span></div>`;
 const rows = [['3K', '(14.2K)'], ['2K', '(8,900)'], ['1K', '(5.1K)'], ['700', '(3.3K)'], ['500', '420'], ['300', '138'], ['200', '96'], ['100', '61'], ['', '17']];
 const search = `<html><head><link rel="icon" href="data:,"></head><body>${card('B0AAAAAAA0', 'An ad', '5.00', '9', '9K', 1)}${rows.map(([b, r], i) => card('B0AAAAAAA' + (i + 1), 'Divider ' + i, (30 + i) + '.99', r, b)).join('')}${card('B0AAAAAAA1', 'repeat', '1.00', '1', '')}</body></html>`;
-const prod = '<html><head><link rel="icon" href="data:,"></head><body><input id="ASIN" value="B0PPPPPPP1"><span id="productTitle"> One  divider </span><div id="corePrice_feature_div"><span class="a-offscreen">$1,234.50</span></div><span id="acrCustomerReviewText">1,021 ratings</span><span id="social-proofing-faceout-title-tk_bought">400+ bought in past month</span></body></html>';
+const prod = '<html><head><link rel="icon" href="data:,"></head><body><input id="ASIN" value="B0PPPPPPP1"><span id="productTitle"> One  divider </span><div id="corePrice_feature_div"><span class="a-offscreen">$1,234.50</span></div><span id="acrCustomerReviewText">1,021 ratings</span><span id="social-proofing-faceout-title-tk_bought">400+ bought in past month</span><div id="prodDetails"><table><tr><th>Package Dimensions</th><td>12 x 8 x 4 inches; 24 ounces</td></tr></table></div></body></html>';
 
 (async () => {
   const c = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
@@ -33,7 +30,7 @@ const prod = '<html><head><link rel="icon" href="data:,"></head><body><input id=
     await p.setViewportSize({ width: 360, height: 760 });
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`chrome-extension://${id}/popup.html`);
-    const tab = await p.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u).id, url);
+    const tab = await p.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.id).sort((x, y) => x - y).at(-2)); // the tab opened just before this one
     await p.goto(`chrome-extension://${id}/popup.html?tab=${tab}`);
     await p.waitForTimeout(500);
     return p;
@@ -61,6 +58,99 @@ const prod = '<html><head><link rel="icon" href="data:,"></head><body><input id=
 
   p = await pop('http://127.0.0.1:4173/');
   assert.match(await p.textContent('#page'), /Open a search on www\.amazon\.com/);
+
+  // The side panel. From here on, nothing is clicked unless the test says so.
+  const requests = [];
+  const shop = await c.newPage();
+  await shop.setViewportSize({ width: 1280, height: 800 });
+  shop.on('pageerror', (e) => errs.push(e.message));
+  shop.on('request', (q) => requests.push(q.url()));
+  await shop.goto('https://www.amazon.com/s?k=drawer+dividers');
+  const card = (n) => shop.locator(`[data-asin="B0AAAAAAA${n}"]`).first();
+  const panel = shop.locator('#marketbadger aside');
+  const rest = async (n) => { await card(n).hover(); await shop.waitForTimeout(350); };
+  await shop.waitForSelector('#marketbadger', { state: 'attached' });
+  assert.match(await panel.locator('.title').textContent(), /Point at any product/);
+  assert.equal(await panel.locator('.big').isVisible(), false);
+
+  await rest(1);
+  assert.equal(await panel.locator('.title').textContent(), 'Divider 0');
+  assert.match(await panel.locator('.facts').textContent(), /3,000 to 3,999.*14,200.*1 of 9/);
+  assert.match(await panel.locator('.big').textContent(), /^Pay up to \$\d/);
+  await rest(6);
+  assert.match(await panel.locator('.facts').textContent(), /300 to 399.*138.*6 of 9/);
+  if (process.argv[3]) await shop.screenshot({ path: process.argv[3] });
+
+  // Passing over products on the way to the panel must not change it.
+  const box = await panel.boundingBox();
+  await shop.mouse.move(box.x + 40, box.y + 60, { steps: 8 });
+  await shop.waitForTimeout(350);
+  assert.equal(await panel.locator('.title').textContent(), 'Divider 5');
+
+  // Tracking: today's reading is stored, a later visit on another day adds one, and it exports.
+  await panel.locator('.track').click();
+  await shop.waitForFunction(() => document.querySelector('#marketbadger').shadowRoot.querySelector('.track').textContent.startsWith('Tracking since'));
+  const list = await c.newPage();
+  list.on('pageerror', (e) => errs.push(e.message));
+  await list.goto(`chrome-extension://${id}/tracked.html`);
+  await list.evaluate(async () => {
+    const k = 'track:B0AAAAAAA6';
+    const item = (await chrome.storage.local.get(k))[k];
+    await chrome.storage.local.set({ [k]: { ...item, title: '=HYPERLINK("x")', readings: [['2026-01-02', 41, 100, 200]] } });
+  });
+  const revisit = await c.newPage();
+  await revisit.goto('https://www.amazon.com/s?k=drawer+dividers');
+  await revisit.waitForSelector('#marketbadger', { state: 'attached' });
+  await revisit.reload(); // the same day again must not add a second reading
+  await revisit.waitForSelector('#marketbadger', { state: 'attached' });
+  await revisit.waitForTimeout(300);
+  await revisit.close();
+  await list.reload();
+  await list.waitForSelector('tbody tr');
+  assert.match(await list.textContent('tbody'), /\$35\.99down from \$41\.00300 to 399up from 200\+138up from 1002since 2026-01-02/);
+  const csv = await list.evaluate(async () => MarketBadgerTracker.csv([{ asin: 'A', title: '=1,"x"', readings: [['2026-01-02', 41, null, 200]] }]));
+  assert.equal(csv.split('\n')[1], ['A', JSON.stringify("'=1,'x'").replace(/'x'/, '""x""'), '2026-01-02', 41, '', 200].join(','));
+  const [file] = await Promise.all([list.waitForEvent('download'), list.click('#export')]);
+  assert.equal(file.suggestedFilename(), 'marketbadger-tracked.csv');
+  await list.locator('td button').click();
+  assert.equal(await list.locator('tbody tr').count(), 1, 'the first click only asks');
+  await list.locator('td button').click();
+  await list.waitForFunction(() => !document.querySelector('tbody tr'));
+  await list.close();
+  await shop.bringToFront();
+
+  await panel.locator('#landed').fill('60');
+  assert.match(await panel.locator('.verdict').textContent(), /^At \$60\.00: Leave it/);
+  const roomy = await panel.locator('.big').textContent();
+  await panel.locator('summary').click();
+  await panel.locator('#budget').fill('1100');
+  assert.notEqual(await panel.locator('.big').textContent(), roomy);
+  await panel.locator('#budget').fill('');
+  assert.match(await panel.locator('.small').textContent(), /Enter a budget/);
+  await panel.locator('#budget').fill('8000');
+
+  const side = await panel.boundingBox();
+  for (let n = 1; n <= 9; n++) {
+    const cell = await card(n).boundingBox();
+    assert.ok(cell.x + cell.width <= side.x, `the panel covers product ${n}`);
+  }
+
+  await rest(9);
+  assert.match(await panel.locator('.facts').textContent(), /no figure from Amazon/);
+  await panel.locator('.close').click();
+  await rest(2);
+  assert.equal(await panel.isVisible(), false, 'stays hidden once hidden');
+  await shop.locator('#marketbadger .tab').click();
+  assert.equal(await panel.isVisible(), true);
+  assert.deepEqual(requests.filter((u) => !u.startsWith('https://www.amazon.com/s?')), [], 'the panel loads nothing');
+
+  await shop.goto('https://www.amazon.com/dp/B0PPPPPPP1');
+  await panel.waitFor({ state: 'visible' });
+  assert.match(await panel.locator('.small').textContent(), /Search Amazon for this kind/);
+  await panel.locator('summary').click();
+  assert.match(await panel.locator('.size').textContent(), /packed size as 12 × 8 × 4 in, 1\.5 lb/);
+  assert.equal(await panel.locator('#budget').inputValue(), '8000', 'numbers are remembered');
+
   assert.deepEqual(errs, []);
   await c.close();
   console.log('Extension check passed.');

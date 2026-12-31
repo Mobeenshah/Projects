@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem } from '../core/index.js';
+import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded } from '../core/index.js';
 
 const box = (length, width, height, weight) => ({ length, width, height, weight });
 
@@ -96,4 +96,14 @@ test('bad input gets a plain answer', () => {
   assert.match(problem({ ...idea, pkg: box(1, 1, 0, 1) }), /packed/);
   assert.match(problem({ ...idea, entrant: { low: 5, high: 2 } }), /range/);
   assert.equal(problem(idea), null);
+});
+
+test('the highest workable cost gets a green light, and a clearly higher one does not', () => {
+  const most = maxLanded(idea);
+  assert.ok(most > idea.landed);
+  assert.equal(judge({ ...idea, landed: most * 0.97 }).code, 'dig');
+  assert.notEqual(judge({ ...idea, landed: most * 1.1 }).code, 'dig');
+  assert.equal(maxLanded({ ...idea, price: 6 }), null, 'fees eat the whole price');
+  assert.equal(maxLanded({ ...idea, budget: 900 }), null, 'setup alone costs more');
+  assert.equal(maxLanded({ ...idea, listings: [] }), null, 'no evidence');
 });

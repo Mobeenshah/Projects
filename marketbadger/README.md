@@ -3,6 +3,7 @@
 Tells an Amazon seller whether a product idea is worth buying **with their own budget**, and what would change the answer.
 
 - [What Jungle Scout lacks: the full analysis](docs/RESEARCH.md)
+- [Jungle Scout's pain points, ranked, and what we do about each](docs/PAIN_POINTS.md)
 - [The plan: next steps, pricing, risks](docs/PLAN.md)
 
 ## Run the web app
@@ -20,9 +21,12 @@ Open http://127.0.0.1:4173. In Chrome or Edge, the install icon in the address b
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose the `extension` folder.
-3. Search for a product on amazon.com, then click the MarketBadger icon.
+3. Search for a product on amazon.com and rest your pointer on any result. The panel fills in by itself.
+4. Open **My numbers** in the panel once and enter your budget. It remembers.
 
-**Open the full analysis** sends the listings to the web app, so keep `npm start` running.
+**Track this product** keeps its price, reviews and sales figure in your browser, with no limit, and exports to a spreadsheet. **Full analysis** opens the web app, so that one needs `npm start` running.
+
+After changing the plugin's files, press the reload arrow on `chrome://extensions` and refresh Amazon.
 
 ## Turn on product lookup
 
@@ -40,7 +44,7 @@ Never put the key in a file you commit. Don't put the server online with a key u
 
 | Checked | Not checked |
 |---|---|
-| 16 automated tests: fees, verdicts, server | The plugin on real Amazon pages |
+| 17 automated tests: fees, verdicts, server | The plugin on real Amazon pages |
 | Eight fulfilment fees against an independent 2027 table | Lookup with a real Keepa key |
 | Web app in Chromium at phone and desktop widths | Safari, Firefox, real phones |
 | Plugin in Chromium on made-up pages | **Whether the odds match real launches** |
@@ -52,12 +56,12 @@ Never put the key in a file you commit. Don't put the server online with a key u
 | `core/` | The engine: fees, demand, launch simulation, verdict. Used by everything else |
 | `web/` | The app |
 | `server/` | Serves the app and talks to Keepa |
-| `extension/` | The Chrome plugin. `extension/core/` is a copy, so edit `core/` instead |
+| `extension/` | The Chrome plugin. `extension/engine.js` is made from `core/`, so edit `core/` instead |
 | `test/`, `scripts/` | Tests, build and icons |
 
 ```
 npm test                  engine and server tests
-npm run build             refresh the plugin's copy of the engine, make dist/demo.html
+npm run build             refresh the plugin's copy of the engine, make the demo pages
 npm run test:extension    plugin check; needs Playwright and a running app
 ```
 

@@ -1,6 +1,4 @@
-import { judge, problem, readNiche, CATEGORIES } from './core/index.js';
-
-const APP_URL = 'http://127.0.0.1:4173/'; // change this to your own address once the web app is online
+const { judge, problem, readNiche, CATEGORIES } = MarketBadgerEngine;
 const $ = (id) => document.getElementById(id);
 const NUMBERS = ['price', 'landed', 'budget', 'firstOrder', 'length', 'width', 'height', 'weight'];
 
@@ -46,10 +44,11 @@ async function main() {
   const tabId = asked || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   let found;
   try {
-    [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId }, files: ['extract.js'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['reader.js'] });
+    [{ result: found }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => globalThis.MarketBadgerReader.readPage() });
   } catch { found = null; }
   if (!found || found.kind === 'none') {
-    $('page').textContent = found?.why || 'Open an Amazon search page, then click the button again.';
+    $('page').textContent = found?.why || 'Open a search on www.amazon.com, then click the button again. Other Amazon sites are not supported yet.';
     return;
   }
 
@@ -82,10 +81,10 @@ async function main() {
   $('tool').hidden = false;
   draw();
   $('form').addEventListener('submit', (e) => e.preventDefault());
-  $('form').addEventListener('input', () => { draw(); chrome.storage.local.set({ form: readForm() }); });
+  $('form').addEventListener('input', () => { draw(); chrome.storage.local.set({ form: readForm(), ownNumbers: true }); });
   $('open').onclick = () => {
     const idea = { form: { name: query, ...readForm() }, listings };
-    chrome.tabs.create({ url: `${APP_URL}#idea=${encodeURIComponent(JSON.stringify(idea))}` });
+    chrome.tabs.create({ url: `${globalThis.MARKETBADGER_APP}#idea=${encodeURIComponent(JSON.stringify(idea))}` });
   };
 }
 

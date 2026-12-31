@@ -3,7 +3,7 @@
 
 import { sizeTier } from './fees.js';
 import { readNiche } from './demand.js';
-import { simulateLaunch, unitEconomics } from './launch.js';
+import { DEFAULTS, simulateLaunch, unitEconomics } from './launch.js';
 
 export const RULES = { digIn: 0.65, leaveIt: 0.35, maxLoseHalf: 0.20, minBadged: 5, crowdedTop3: 0.70 };
 
@@ -25,6 +25,29 @@ function flip(p, key, from, to) {
     if (odds(mid)) good = mid; else bad = mid;
   }
   return good;
+}
+
+/** The most you can pay per unit, landed, and still get the "dig in" odds. Null if no cost works. */
+export function maxLanded(input) {
+  const p = { ...input, landed: 0.01 };
+  const entrant = input.entrant || readNiche(input.listings || []).entrant;
+  if (problem(p) || !entrant) return null;
+  const setup = input.setupCost ?? DEFAULTS.setupCost;
+  const most = Math.min(input.price, (input.budget - setup) / input.firstOrder);
+  if (most <= 0.01) return null;
+  const strong = (landed) => {
+    const r = simulateLaunch({ ...p, entrant, landed }, { runs: 500 });
+    return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
+  };
+  if (strong(most)) return Math.floor(most * 100) / 100;
+  if (!strong(0.01)) return null;
+  let good = 0.01;
+  let bad = most;
+  for (let i = 0; i < 9; i++) {
+    const mid = (good + bad) / 2;
+    if (strong(mid)) good = mid; else bad = mid;
+  }
+  return Math.floor(good * 100) / 100;
 }
 
 /** Returns the first thing wrong with the input in plain words, or null. */

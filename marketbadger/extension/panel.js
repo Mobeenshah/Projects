@@ -1,0 +1,225 @@
+// The side panel. Rest the pointer on a product and it fills in by itself.
+// Everything is worked out here from the open page; nothing is fetched or sent.
+(() => {
+  if (globalThis.MarketBadgerPanel) return;
+  globalThis.MarketBadgerPanel = true;
+
+  const { judge, maxLanded, readNiche, badgeRange, problem, feeCategory, CATEGORIES } = MarketBadgerEngine;
+  const { readSearch, readProductPage, readCard, cardAt } = MarketBadgerReader;
+  const REST_MS = 140; // how long the pointer must rest, so passing over products does nothing
+  const LEAVE_MS = 600; // on pages without reserved room, how long it stays after the pointer leaves
+  const WIDTH = 312;
+  const NUMBERS = ['budget', 'firstOrder', 'length', 'width', 'height', 'weight'];
+  const START = { budget: 5000, firstOrder: 300, length: 10, width: 7, height: 3, weight: 1, category: 'Home & Kitchen' };
+
+  const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+  const whole = (n) => Math.round(n).toLocaleString('en-US');
+  const money = (n) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${+(n / 1000).toFixed(n < 1e4 ? 1 : 0)}K` : `$${whole(n)}`); // rounded, because the range is rough
+  const save = (values) => { try { chrome.storage.local.set(values); } catch { /* the extension was reloaded; refresh the page */ } };
+
+  let mine = { ...START };
+  let ownNumbers = false; // false until the user has entered their own
+  let product = null;
+  let niche = null; // { query, listings, here }
+  let hidden = false;
+  let timer = 0;
+  let resting = null;
+  let docked = false; // search and product pages make room for the panel, so it never covers a product
+
+  const field = (id, label, props = {}) => el('label', {}, label, el('input', { id, type: 'number', min: '0', step: 'any', ...props }));
+  const out = Object.fromEntries(['title', 'big', 'small', 'verdict', 'facts', 'note', 'size'].map((k) => [k, el(k === 'big' ? 'strong' : k === 'facts' ? 'dl' : 'p', { className: k })]));
+  const landed = field('landed', 'Your landed cost per unit, $', { placeholder: 'from your supplier' });
+  const category = el('select', { id: 'category' }, ...Object.keys(CATEGORIES).map((c) => el('option', { textContent: c })));
+  const settings = el('details', {}, el('summary', { textContent: 'My numbers' }), out.size, el('div', { className: 'grid' },
+    field('budget', 'Budget, $'), field('firstOrder', 'First order, units'),
+    field('length', 'Length, in'), field('width', 'Width, in'), field('height', 'Height, in'), field('weight', 'Weight, lb'),
+    el('label', { className: 'wide' }, 'Category', category)));
+  const full = el('a', { className: 'full', target: '_blank', rel: 'noopener', textContent: 'Full analysis' });
+  const track = el('button', { type: 'button', className: 'track', onclick: toggleTrack });
+  const close = el('button', { type: 'button', className: 'close', textContent: 'Hide', onclick: () => setHidden(true) });
+  const panel = el('aside', { ariaLabel: 'MarketBadger', hidden: true },
+    el('header', {}, el('b', { textContent: 'MarketBadger' }), close),
+    el('div', { className: 'body' }, out.title, out.big, out.small, out.facts, track, landed, out.verdict, out.note, settings, full));
+  const tab = el('button', { type: 'button', className: 'tab', textContent: 'MarketBadger', hidden: true, onclick: () => setHidden(false) });
+
+  const host = el('div', { id: 'marketbadger' });
+  const root = host.attachShadow({ mode: 'open' });
+  root.append(el('style', { textContent: `
+    :host { all: initial; color-scheme: light; }
+    * { box-sizing: border-box; min-width: 0; }
+    [hidden], .empty .title ~ * { display: none !important; }
+    aside, .tab { position: fixed; z-index: 2147483000; font: 14px/1.4 system-ui, sans-serif; color: #111; }
+    aside { top: 84px; right: 12px; width: ${WIDTH}px; max-height: calc(100vh - 100px); overflow-y: auto; background: #fff; border-radius: 10px; box-shadow: 0 6px 30px rgb(0 0 0 / .32); animation: in .16s ease-out; }
+    @keyframes in { from { opacity: 0; transform: translateX(16px); } }
+    header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; background: #111; color: #fff; padding: 4px 6px 4px 14px; font-size: 15px; }
+    .close { background: none; border: 0; color: #fff; font: inherit; font-size: 14px; padding: 8px; cursor: pointer; text-decoration: underline; }
+    .body { padding: 12px 14px 14px; }
+    p { margin: 0 0 10px; }
+    .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; }
+    .big { display: block; font: 800 34px/1 'Arial Narrow', system-ui, sans-serif; margin-bottom: 5px; }
+    .big.no { color: #c22f07; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0 0 12px; padding: 10px 0; border-block: 1px solid #d9d5d3; }
+    dt { color: #5b5654; } dd { margin: 0; text-align: right; font-weight: 600; }
+    label { display: grid; gap: 3px; font-size: 13px; margin-bottom: 10px; }
+    input, select { font: 14px system-ui, sans-serif; width: 100%; height: 36px; padding: 0 8px; border: 1px solid #5b5654; border-radius: 5px; background: #fff; color: #111; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .wide { grid-column: 1 / -1; }
+    summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+    .track { width: 100%; font: 600 14px system-ui, sans-serif; min-height: 38px; margin-bottom: 12px; background: #fff; color: #111; border: 1px solid #111; border-radius: 5px; cursor: pointer; }
+    .note, .size { font-size: 13px; color: #5b5654; } p:empty, dl:empty { display: none; }
+    .full { display: block; text-align: center; background: #ff4a1c; color: #111; font-weight: 600; text-decoration: none; border-radius: 5px; padding: 10px; margin-top: 8px; }
+    .tab { right: 0; top: 40vh; background: #111; color: #fff; border: 0; border-radius: 8px 0 0 8px; padding: 12px 8px; writing-mode: vertical-rl; cursor: pointer; }
+    :focus-visible { outline: 3px solid #ff4a1c; outline-offset: 1px; }
+    @media (max-width: 900px) { aside { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 62vh; border-radius: 10px 10px 0 0; } }
+    @media (prefers-reduced-motion: reduce) { aside { animation: none; } }` }), panel, tab);
+  // Amazon has its own keyboard shortcuts; keep typing in the panel away from them.
+  for (const type of ['keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation());
+
+  function place() {
+    panel.hidden = hidden || !(product || docked);
+    tab.hidden = !hidden;
+    const room = docked && !hidden && innerWidth > 900;
+    document.documentElement.style.marginRight = room ? `${WIDTH + 20}px` : '';
+  }
+  function setHidden(value) {
+    hidden = value;
+    save({ panelHidden: value });
+    place();
+    draw();
+    drawTrack();
+  }
+
+  async function toggleTrack() {
+    const p = product;
+    try { if (await MarketBadgerTracker.get(p.asin)) openTracked(); else await MarketBadgerTracker.start(p); } catch { /* the extension was reloaded; refresh the page */ }
+    drawTrack();
+  }
+  function openTracked() { window.open(chrome.runtime.getURL('tracked.html'), '_blank', 'noopener'); }
+  async function drawTrack() {
+    const p = product;
+    track.hidden = !p?.asin;
+    if (!p?.asin) return;
+    let item = null;
+    try { item = await MarketBadgerTracker.get(p.asin); } catch { /* as above */ }
+    if (p !== product) return; // the pointer has moved on
+    track.textContent = item ? `Tracking since ${item.readings[0][0]}. See all` : 'Track this product';
+  }
+
+  function facts(rows) {
+    out.facts.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+  }
+
+  function draw() {
+    panel.classList.toggle('empty', !product);
+    if (!product) { out.title.textContent = 'Point at any product to see what you could pay for it.'; return; }
+    const listings = niche?.listings || [];
+    const known = product.badge >= 1;
+    const range = badgeRange(product.badge);
+    const place = known ? listings.filter((l) => l.badge > product.badge).length + 1 : 0;
+    out.title.textContent = product.title;
+    facts([
+      ['Price', product.price ? `$${product.price.toFixed(2)}` : 'not shown'],
+      ['Sold a month', known ? `${whole(range.low)} to ${whole(range.high)}` : 'no figure from Amazon'],
+      ...(known && product.price ? [['Sales a month', `${money(range.low * product.price)} to ${money(range.high * product.price)}`]] : []),
+      ['Reviews', product.reviews == null ? 'not shown' : whole(product.reviews)],
+      ...(place && listings.some((l) => l.asin === product.asin) ? [['Sales rank in this search', `${place} of ${listings.length}`]] : []),
+    ]);
+
+    // A product page shows its own size. Elsewhere the user's usual size stands in.
+    const pkg = product.pkg || { length: mine.length, width: mine.width, height: mine.height, weight: mine.weight };
+    const input = {
+      price: product.price, budget: mine.budget, firstOrder: mine.firstOrder, pkg, listings,
+      category: feeCategory(product.department) || mine.category, landedIsQuote: false,
+    };
+    const paid = Number(landed.querySelector('input').value);
+    const wrong = !product.price ? 'Amazon shows no price here, so there is nothing to work out.' : problem({ ...input, landed: 1 });
+    const evidence = readNiche(listings);
+    const most = wrong ? null : maxLanded(input);
+    const say = (big, small, no = false) => { out.big.textContent = big; out.big.className = no ? 'big no' : 'big'; out.small.textContent = small; };
+
+    if (wrong) say('Can’t judge', wrong);
+    else if (!evidence.entrant) say('Can’t judge yet', listings.length ? 'Too few products in this search show how many were bought.' : 'Search Amazon for this kind of product first, so there are rivals to compare with.');
+    // Hardly anything can be made and shipped for a tenth of its selling price.
+    else if (most && most < product.price * 0.1) say('Skip it', `It would only work if each unit cost you $${most.toFixed(2)} or less, landed.`, true);
+    else if (most) say(`Pay up to $${most.toFixed(2)}`, `per unit, landed, to have good odds selling at this price with $${whole(mine.budget)}.`);
+    else say('Skip it', `No supplier cost gives good odds at this price with $${whole(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
+
+    out.verdict.textContent = '';
+    if (!wrong && evidence.entrant && paid > 0) {
+      const r = judge({ ...input, landed: paid });
+      out.verdict.textContent = `At $${paid.toFixed(2)}: ${r.label}. ${Math.round(r.launch.chanceOfProfit * 100)}% of simulated first years made money.`;
+    }
+    landed.hidden = Boolean(wrong) || !evidence.entrant;
+    out.note.textContent = [
+      !ownNumbers && 'These are starting numbers. Open “My numbers” and enter yours.',
+      evidence.entrant && !niche.here && `Compared with your last search, “${niche.query}”.`,
+    ].filter(Boolean).join(' ');
+    const size = `${pkg.length} × ${pkg.width} × ${pkg.height} in, ${pkg.weight} lb`;
+    out.size.textContent = product.pkg
+      ? `This page gives the ${product.pkg.packed ? 'packed' : 'product'} size as ${size}, so that is used here.${product.pkg.packed ? '' : ' The packed size is usually bigger.'}`
+      : `Search pages don’t show the size, so ${size} is assumed.`;
+    const form = { name: niche?.query || product.title.slice(0, 80), price: product.price || '', landed: paid > 0 ? paid : '', budget: mine.budget, firstOrder: mine.firstOrder, category: input.category, length: pkg.length, width: pkg.width, height: pkg.height, weight: pkg.weight };
+    full.href = `${globalThis.MARKETBADGER_APP}#idea=${encodeURIComponent(JSON.stringify({ form, listings: listings.length ? listings : [product] }))}`;
+  }
+
+  function show(next) {
+    product = next;
+    if (hidden) return;
+    drawTrack();
+    draw();
+    place();
+  }
+
+  function look(card) {
+    const search = readSearch();
+    if (search) niche = { ...search, here: true };
+    show(readCard(card));
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    clearTimeout(timer);
+    if (e.target === host) return;
+    const card = cardAt(e.target);
+    if (!card && !docked && !panel.hidden) timer = setTimeout(() => { panel.hidden = true; }, LEAVE_MS);
+    if (!card || (card === resting && !panel.hidden)) return;
+    timer = setTimeout(() => { resting = card; look(card); }, REST_MS);
+  }, { passive: true });
+  document.addEventListener('focusin', (e) => {
+    const card = cardAt(e.target);
+    if (card && card !== resting) { resting = card; look(card); }
+  });
+  panel.addEventListener('input', (e) => {
+    const { id, value } = e.target;
+    if (id !== 'landed') {
+      if (NUMBERS.includes(id)) mine[id] = value === '' ? NaN : Number(value);
+      else mine.category = value;
+      ownNumbers = true;
+      save({ form: { ...mine }, ownNumbers: true });
+    }
+    draw();
+  });
+
+  (async () => {
+    const store = await chrome.storage.local.get(['form', 'ownNumbers', 'lastSearch', 'panelHidden']);
+    for (const k of NUMBERS) if (store.form?.[k] > 0) mine[k] = store.form[k];
+    if (CATEGORIES[store.form?.category]) mine.category = store.form.category;
+    ownNumbers = Boolean(store.ownNumbers);
+    for (const k of NUMBERS) root.getElementById(k).value = mine[k];
+    category.value = mine.category;
+    document.body.append(host);
+    hidden = Boolean(store.panelHidden);
+    addEventListener('resize', place);
+
+    const search = readSearch();
+    docked = Boolean(search || document.querySelector('#productTitle'));
+    draw();
+    place();
+    MarketBadgerTracker.record(search ? search.listings : [readProductPage()].filter(Boolean)).catch(() => {});
+    if (search) save({ lastSearch: { query: search.query, listings: search.listings } });
+    const page = !search && readProductPage();
+    if (page) {
+      // The last search only helps if this product was in it. Otherwise it is a different market.
+      if (store.lastSearch?.listings.some((l) => l.asin === page.asin)) niche = { ...store.lastSearch, here: false };
+      show(page);
+    }
+  })();
+})();

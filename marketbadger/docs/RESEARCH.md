@@ -112,11 +112,11 @@ This is my reading, not legal advice. Have a lawyer check it before you charge m
 | Topic | What it means for you |
 |---|---|
 | **Scraping Amazon** | Amazon's conditions ban robots, data mining and commercial use of listings and prices. MarketBadger does no server-side scraping. |
-| **The plugin** | It reads only the page the user has open, after a click, on their own computer. A November 2026 ruling in *Amazon v. Perplexity* went better for on-device tools than cloud ones, but contract claims are still alive. **Risk remains.** |
+| **The plugin** | It reads only the page the user has open, on their own computer, and loads nothing extra. The side panel does this automatically, which is closer to the line than reading on a click. A November 2026 ruling in *Amazon v. Perplexity* went better for on-device tools than cloud ones, but contract claims are still alive. **Risk remains.** |
 | **Keepa** | Its terms (16 November 2026, section 18) allow its data and derived results in your paid product. You can't resell the raw data or put the key in the app or plugin. |
 | **Amazon's seller API** | Its policy bans using or promoting outside services that supply data taken from Amazon. **Don't combine it with Keepa** in one product without written advice. |
 | **Users' results** | The same policy bans combining data across users, so the scoreboard must use results that users type in themselves. |
-| **Chrome Web Store** | One clear purpose, no downloaded code, no selling of user data. The plugin asks for only three permissions. |
+| **Chrome Web Store** | One clear purpose, no downloaded code, no selling of user data. The plugin asks for storage, scripting and access to amazon.com only. |
 
 ## The name
 

@@ -1,10 +1,48 @@
 {
   "manifest_version": 3,
   "name": "MarketBadger",
-  "version": "0.1.0",
-  "description": "Checks the Amazon search page you have open against your own budget. Reads only when you click.",
+  "version": "0.2.0",
+  "description": "Point at a product on Amazon and see what you could pay for it, worked out against your own budget.",
   "minimum_chrome_version": "111",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "action": { "default_title": "MarketBadger", "default_popup": "popup.html" },
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "permissions": [
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.amazon.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.com/*"
+      ],
+      "js": [
+        "config.js",
+        "engine.js",
+        "reader.js",
+        "tracker.js",
+        "panel.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "MarketBadger",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "tracked.html"
+      ],
+      "matches": [
+        "https://www.amazon.com/*"
+      ]
+    }
+  ]
 }

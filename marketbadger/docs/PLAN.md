@@ -11,7 +11,7 @@ First customer: someone already selling one to five products on Amazon US, with 
 | Part | State |
 |---|---|
 | Web app, installable on phone and computer | Works |
-| Chrome plugin | Works on made-up test pages; **not yet tried on real Amazon pages** |
+| Chrome plugin: automatic side panel, tracking, export | Works on made-up test pages; **not yet tried on real Amazon pages** |
 | Product lookup through Keepa | Built from the documentation; **not yet tried with a real key** |
 | Decision journal | Works, saved in one browser only |
 | Accounts, payments, crowding signal, public scoreboard | Not built, on purpose |
@@ -70,6 +70,6 @@ These prices are my suggestion: below Jungle Scout's $29 to $49 and Vrdly's $29,
 | Rivals already give verdicts | Lead with evidence and the scoreboard, not the verdict |
 | Fewer new sellers | Target existing sellers choosing their next product |
 | Name clash with Ad Badger | Trademark check first |
-| Amazon objects to the plugin | Read only on click, on the user's computer; get legal advice; keep typing-in working |
+| Amazon objects to the plugin | Read only the open page, on the user's computer, and never load others; get legal advice; go back to reading on a click if needed; keep typing-in working |
 | Verdicts turn out wrong | Say they are uncalibrated, publish misses, tune with results |
-| Amazon changes its pages | One file to fix: `extension/extract.js` |
+| Amazon changes its pages | One file to fix: `extension/reader.js` |

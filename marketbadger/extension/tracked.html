@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tracked products</title>
+<link rel="icon" href="icons/48.png">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #120d0b); --ink: light-dark(#111, #f6f1ee); --soft: light-dark(#5b5654, #b8aeaa); --line: light-dark(#d9d5d3, #3d3532); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 28px 20px; }
+h1 { font-size: 34px; line-height: 1.1; margin: 0 0 8px; }
+p { max-width: 70ch; color: var(--soft); margin: 0 0 18px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th:first-child, td:first-child { text-align: left; min-width: 260px; }
+td small { display: block; color: var(--soft); font-size: 14px; }
+button { font: 600 15px system-ui, sans-serif; min-height: 44px; padding: 8px 16px; border: 1px solid var(--ink); border-radius: 6px; background: var(--ink); color: var(--bg); cursor: pointer; }
+td button { background: none; color: var(--ink); } button:disabled { opacity: .45; cursor: default; }
+a { color: inherit; } :focus-visible { outline: 3px solid #ff4a1c; outline-offset: 2px; } [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tracked products</h1>
+  <p id="intro"></p>
+  <div class="scroll"><table hidden><thead><tr><th>Product</th><th>Price</th><th>Sold a month</th><th>Reviews</th><th>Readings</th><th></th></tr></thead><tbody></tbody></table></div>
+  <p></p>
+  <button id="export" type="button">Export to a spreadsheet</button>
+</main>
+<script src="engine.js"></script>
+<script src="tracker.js"></script>
+<script src="tracked.js"></script>
+</body>
+</html>

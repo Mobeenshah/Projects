@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MarketBadger hover demo</title>
+<meta name="claude:search" content="A demo of the MarketBadger browser plugin. Point at any product in a made-up shop search and a side panel slides in with its monthly sales range, reviews and the most you could pay a supplier. White page with nine drawn drawer dividers and a black-topped panel. Like the Jungle Scout or Helium 10 Chrome extension.">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #120d0b); --ink: light-dark(#111, #f6f1ee); --soft: light-dark(#5b5654, #b8aeaa); --tile: light-dark(#f3f1f0, #1e1714); }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 1240px; margin: auto; padding: 24px 16px 320px; }
+h1 { font-size: 32px; line-height: 1.1; margin: 0 0 6px; }
+main > p { margin: 0 0 22px; color: var(--soft); }
+#shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 26px 18px; }
+#shop > div { cursor: pointer; }
+#shop > div:hover img { outline: 3px solid #ff4a1c; }
+img { width: 100%; aspect-ratio: 1; background: var(--tile); border-radius: 8px; display: block; }
+h2 { font-size: 16px; line-height: 1.3; margin: 10px 0 4px; }
+#shop a { color: var(--soft); font-size: 14px; text-decoration: none; display: block; }
+.sold { font-size: 14px; display: block; min-height: 20px; } .a-price { font-size: 20px; font-weight: 600; }
+@media (max-width: 600px) { #shop { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Point at any product</h1>
+  <p>On a phone, tap one. This shop and its figures are made up; the side panel is the real plugin.</p>
+  <div id="shop"></div>
+</main>
+<script>
+// Stands in for the browser's extension storage. Nothing is kept.
+globalThis.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } } };
+{
+  const wood = ['#d9a866', '#c98f4e', '#e3c08c', '#b87a45', '#cfa574', '#efe3d0', '#d2a15e', '#c4925a', '#8d5a34'];
+  const items = [
+    ['Expandable bamboo dividers, 8 pack', 36.99, '14.2K', '3K', 7], ['Spring-loaded drawer dividers, 6 pack', 31.99, '8.9K', '2K', 5],
+    ['Bamboo dresser dividers with inserts', 39.99, '5.1K', '1K', 6], ['Kitchen drawer dividers, 4 pack', 14.99, '3.3K', '700', 4],
+    ['Dividers for deep drawers, 6 pack', 38.99, '420', '500', 6], ['White-stained bamboo dividers', 35.99, '138', '300', 5],
+    ['Dividers with label slots', 33.99, '96', '200', 4], ['Extra-tall bamboo dividers', 41.99, '61', '100', 3], ['Acacia drawer dividers', 44.99, '17', '', 5],
+  ];
+  const picture = (n, color) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect x="28" y="40" width="144" height="120" rx="6" fill="#6b4a33"/><rect x="36" y="48" width="128" height="104" fill="#3f2b1e"/>${Array.from({ length: n }, (_, i) => `<rect x="${36 + ((i + 1) * 128) / (n + 1) - 4}" y="48" width="8" height="104" rx="2" fill="${color}"/>`).join('')}<rect x="86" y="164" width="28" height="7" rx="3" fill="#a9a19c"/></svg>`);
+  document.getElementById('shop').innerHTML = items.map(([title, price, reviews, sold, n], i) => `<div data-component-type="s-search-result" data-asin="DEMO00000${i}" tabindex="0"><img alt="" src="${picture(n, wood[i])}"><h2>${title}</h2><a href="#customerReviews" tabindex="-1">${reviews} reviews</a><span class="sold">${sold ? sold + '+ bought in past month' : ''}</span><span class="a-price"><span class="a-offscreen">$${price}</span></span></div>`).join('');
+  document.getElementById('shop').addEventListener('click', (e) => e.preventDefault());
+}
+</script>
+<script src="engine.js"></script>
+<script src="reader.js"></script>
+<script src="tracker.js"></script>
+<script src="panel.js"></script>
+<script>
+{
+  // The full analysis and tracking need the installed plugin.
+  const link = document.createElement('style');
+  link.textContent = '.full, .track { display: none !important; }';
+  document.addEventListener('mousemove', () => document.getElementById('marketbadger')?.shadowRoot.append(link), { once: true });
+}
+</script>
+</body>
+</html>
