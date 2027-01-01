@@ -112,7 +112,7 @@ export function judge(input) {
   if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
   if (niche.badged < RULES.minBadged && !input.entrant) add('gap', `Only ${niche.badged} listings show a sales badge, so the demand picture is thin.`);
   if (niche.mixed) add('gap', `These listings look like different kinds of product: half of them cost between ${exact(niche.mixed[0])} and ${exact(niche.mixed[1])}. Search for the exact product, or remove the ones that don’t compete with it.`);
-  if (input.entrant) add('gap', 'The sales range is your own figure, not read from Amazon badges.');
+  if (input.entrant) add('gap', 'The sales range is an assumption, not worked out from competing listings.');
   if (niche.reviewed >= 5 && niche.youngWinners === 0) add('check', 'No listing under 200 reviews shows 100+ sales a month. There is no sign that newcomers break in here.');
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);
 

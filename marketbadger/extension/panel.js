@@ -4,7 +4,7 @@
   if (globalThis.MarketBadgerPanel) return;
   globalThis.MarketBadgerPanel = true;
 
-  const { judge, maxLanded, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates } = MarketBadgerEngine;
+  const { defaultsFor, judge, maxLanded, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates } = MarketBadgerEngine;
   const { readSearch, readProductPage, readCard, cardAt } = MarketBadgerReader;
   const REST_MS = 140; // how long the pointer must rest, so passing over products does nothing
   const LEAVE_MS = 600; // on pages without reserved room, how long it stays after the pointer leaves
@@ -166,37 +166,48 @@
     const paid = Number(landed.querySelector('input').value);
     const wrong = !product.price ? 'Amazon shows no price here, so there is nothing to work out.' : problem({ ...input, landed: 1 });
     const evidence = readNiche(listings);
-    const most = wrong || evidence.mixed ? null : maxLanded(input);
+    // Too few rivals, or a search that mixes kinds of product: judge this product alone. The sales are then
+    // an assumption: a tenth of what it sells up to all of it, and never more than 300 a month.
+    const rough = !evidence.entrant || Boolean(evidence.mixed);
+    if (rough) {
+      const high = known ? Math.min(300, Math.max(50, range.low)) : 300;
+      input.entrant = { low: high / 10, high };
+      input.listings = [product];
+    }
+    const judged = !wrong;
+    const most = judged ? maxLanded(input) : null;
+    const limit = (mine.budget - defaultsFor(market).setupCost) / mine.firstOrder; // what the budget can buy, whatever the product earns
     const missing = FEES.length && problem({ ...input, price: 1, landed: 1, budget: 1, firstOrder: 1 }); // the store's fees
     const say = (big, small, no = false) => { out.big.textContent = big; out.big.className = `big${no ? ' no' : ''}${big.length > 18 ? ' long' : ''}`; out.small.textContent = small; };
 
     if (product.price && missing) say('Needs Amazon’s fee', `MarketBadger doesn’t have the Amazon fees for ${country} yet. Open “My numbers” below. ${missing}`);
     else if (wrong) say('Can’t judge', wrong);
-    else if (!evidence.entrant) say('Can’t judge yet', listings.length ? 'Too few products in this search show how many were bought.' : 'Search Amazon for this kind of product first, so there are rivals to compare with.');
-    else if (evidence.mixed) say('Search is too broad', `“${niche.query}” shows different kinds of product, half of them from ${exact(evidence.mixed[0])} to ${exact(evidence.mixed[1])}. Search for this exact kind of product to get a figure you can trust.`);
     // Hardly anything can be made and shipped for a tenth of its selling price.
     else if (most && most < product.price * 0.1) say('Skip it', `It would only work if each unit cost you ${exact(most)} or less, landed.`, true);
+    else if (most && most > limit - 0.02) say(`Pay up to ${exact(most)}`, `per unit, landed. That is the most ${cash(mine.budget)} can cover for ${whole(mine.firstOrder)} units after setup costs.`);
     else if (most) say(`Pay up to ${exact(most)}`, `per unit, landed, to have good odds selling at this price with ${cash(mine.budget)}.`);
     else say('Skip it', `No supplier cost gives good odds at this price with ${cash(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
 
     out.verdict.textContent = '';
-    if (!wrong && evidence.entrant && !evidence.mixed && paid > 0) {
+    if (judged && paid > 0) {
       const r = judge({ ...input, landed: paid });
       out.verdict.textContent = `At ${exact(paid)}: ${r.label}. ${Math.round(r.launch.chanceOfProfit * 100)}% of simulated first years made money.`;
     }
-    const judged = !wrong && evidence.entrant && !evidence.mixed;
+    if (judged && rough) {
+      out.small.textContent += ` Rough: assumes you sell ${whole(input.entrant.low)} to ${whole(input.entrant.high)} a month.${known ? '' : ' Amazon shows no sales for this one, so check demand first.'} Search for this exact product for a better figure.`;
+    }
     landed.hidden = !judged;
     out.note.textContent = [
       judged && rates && !product.pkg && `Assumes it packs to ${pkg.length} × ${pkg.width} × ${pkg.height} ${units.size} and ${pkg.weight} ${units.weight}. A bigger box lowers this figure. Open the product to use its own size.`,
       !ownNumbers && !missing && 'These are starting numbers. Open “My numbers” and enter yours.',
-      evidence.entrant && !niche.here && `Compared with your last search, “${niche.query}”.`,
+      !rough && !niche.here && `Compared with your last search, “${niche.query}”.`,
     ].filter(Boolean).join(' ');
     const size = `${pkg.length} × ${pkg.width} × ${pkg.height} ${units.size}, ${pkg.weight} ${units.weight}`;
     out.size.textContent = !rates ? 'Amazon’s free revenue calculator shows the fulfilment fee for your size. Set the tax to 0 if you don’t have to pay it.' : product.pkg
       ? `This page gives the ${product.pkg.packed ? 'packed' : 'product'} size as ${size}, so that is used here.${product.pkg.packed ? '' : ' The packed size is usually bigger.'}`
       : `Search pages don’t show the size, so ${size} is assumed.`;
-    const form = { market, amazonFee: mine.amazonFee, referralPct: mine.referralPct, taxPct: mine.taxPct, name: niche?.query || product.title.slice(0, 80), price: product.price || '', landed: paid > 0 ? paid : '', budget: mine.budget, firstOrder: mine.firstOrder, category: input.category, length: pkg.length, width: pkg.width, height: pkg.height, weight: pkg.weight };
-    full.href = `${appPage}#idea=${encodeURIComponent(JSON.stringify({ form, listings: listings.length ? listings : [product] }))}`;
+    const form = { market, amazonFee: mine.amazonFee, referralPct: mine.referralPct, taxPct: mine.taxPct, name: (!rough && niche?.query) || product.title.slice(0, 80), price: product.price || '', landed: paid > 0 ? paid : '', budget: mine.budget, firstOrder: mine.firstOrder, category: input.category, ...(rough ? { ownLow: input.entrant.low, ownHigh: input.entrant.high } : {}), length: pkg.length, width: pkg.width, height: pkg.height, weight: pkg.weight };
+    full.href = `${appPage}#idea=${encodeURIComponent(JSON.stringify({ form, listings: input.listings }))}`;
   }
 
   function show(next) {

@@ -164,7 +164,7 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
 
   await shop.goto('https://www.amazon.com/dp/B0PPPPPPP1');
   await panel.waitFor({ state: 'visible' });
-  assert.match(await panel.locator('.small').textContent(), /Search Amazon for this kind/);
+  assert.match(await panel.locator('.small').textContent(), /Rough: assumes you sell 30 to 300 a month/);
   await panel.locator('summary').click();
   assert.match(await panel.locator('.size').textContent(), /packed size as 12 × 8 × 4 in, 1\.5 lb/);
   assert.equal(await panel.locator('#budget').inputValue(), '8000', 'numbers are remembered');
@@ -222,10 +222,20 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
   assert.equal(await german.inputValue('#amazonFee'), '4.2');
   await german.close();
 
-  // A search that mixes kinds of product gets no price, and says what to do.
+  // A search that mixes kinds of product still gets an answer, marked as rough, and the full analysis agrees.
   pages['www.amazon.ca'] = abroad(goods.map(([n, , r, b], i) => [n, [5, 12, 250, 40, 220, 90, 15, 230, 25, 199][i], r, b]), (n) => `$${n.toFixed(2)}`, (b) => `${b}+ bought in past month`, String);
   seen = await visit('www.amazon.ca', 3);
-  assert.equal(seen.big, 'Search is too broad');
+  assert.match(seen.big, /^Pay up to \$\d/);
+  assert.match(seen.small, /Rough: assumes you sell 30 to 300 a month/);
+  await panel.locator('#landed').fill('1');
+  const [same] = await Promise.all([c.waitForEvent('page'), panel.locator('.full').click()]);
+  await same.waitForFunction(() => document.querySelector('#ideaTitle')?.textContent === 'Teiler 3');
+  const odds = /(\d+)% of simulated/.exec(await panel.locator('.verdict').textContent())[1];
+  assert.equal(await same.textContent('#facts b'), `${odds}%`, 'the panel and the full analysis agree');
+  assert.equal(await same.textContent('#verdict'), 'Needs proof');
+  await same.close();
+  for (let n = 1; n <= 9; n++) { await rest(n); assert.match(await panel.locator('.big').textContent(), /^(Pay up to|Skip it)/, `product ${n} gets an answer`); }
+  await rest(3);
   if (process.argv[7]) await shop.screenshot({ path: process.argv[7] });
 
   seen = await visit('www.amazon.co.jp', 1);
