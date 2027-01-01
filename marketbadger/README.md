@@ -53,7 +53,7 @@ Never put the key in a file you commit. Don't put the server online with a key u
 
 | Checked | Not checked |
 |---|---|
-| 20 automated tests: fees, verdicts, server | Real Amazon pages, except one screenshot of amazon.com |
+| 22 automated tests: fees, verdicts, server | Real Amazon pages, except three screenshots of amazon.com |
 | Eight fulfilment fees against an independent 2027 table | Lookup with a real Keepa key |
 | Web app in Chromium at phone and desktop widths | Safari, Firefox, real phones |
 | Plugin in Chromium on made-up US, Canadian, German and Japanese pages | **Whether the odds match real launches** |

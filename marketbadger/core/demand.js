@@ -31,7 +31,9 @@ const quantile = (sorted, q) => {
 /**
  * Reads the niche from its listings: [{ title, price, reviews, badge }], badge null when absent.
  * `entrant` is an ASSUMPTION about a new listing's settled sales: from a quarter of what the
- * slower listings sell, up to what the middle listing is known to sell.
+ * slower listings sell, up to what the middle listing is known to sell. When reviews are known, the top
+ * is also held to what listings with few reviews really sell here, or to half the slower listings when
+ * no such listing sells: a newcomer does not start out selling like a brand with thousands of reviews.
  */
 export function readNiche(listings) {
   const rows = listings.map((l) => ({ ...l, range: badgeRange(l.badge) }));
@@ -43,9 +45,18 @@ export function readNiche(listings) {
   let entrant = null;
   if (badged.length >= 3) {
     const lows = rows.map((r) => Math.max(r.range.low, 10)).sort((a, b) => a - b);
-    const high = Math.max(quantile(lows, 0.5), 10);
-    entrant = { low: Math.max(3, quantile(lows, 0.25) * 0.25), high };
+    const slow = quantile(lows, 0.25);
+    const low = Math.max(3, slow * 0.25);
+    let high = Math.max(quantile(lows, 0.5), 10);
+    if (withReviews.length >= 5) {
+      const young = withReviews.filter((r) => r.reviews < 500).map((r) => r.range.low);
+      high = Math.min(high, Math.max(slow * 0.5, ...young));
+    }
+    entrant = { low, high: Math.max(high, low) };
   }
+  // Products of one kind cost roughly the same. A wide middle half means the search mixes several kinds.
+  const prices = rows.map((r) => r.price).filter((n) => n > 0).sort((a, b) => a - b);
+  const middle = prices.length >= 8 ? [quantile(prices, 0.25), quantile(prices, 0.75)] : null;
   return {
     listings: rows.length,
     badged: badged.length,
@@ -56,5 +67,6 @@ export function readNiche(listings) {
     youngWinners: withReviews.filter((r) => r.reviews < 200 && r.range.low >= 100).length,
     reviewed: withReviews.length,
     entrant,
+    mixed: middle && middle[1] > middle[0] * 2.5 ? middle : null,
   };
 }

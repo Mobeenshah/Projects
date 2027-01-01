@@ -97,18 +97,23 @@ function runOnce(a, rand) {
       // and carry on with organic sales only.
       const adsOff = selling > 3 && adPerAdSale > net;
       const adPerUnit = adsOff ? 0 : adShare * adPerAdSale;
-      let units = Math.min(settled * ramp * (adsOff ? 1 - adShare : 1), stock);
-      if (adPerUnit > 0) units = Math.min(units, Math.max(0, cash) / adPerUnit); // ads are paid up front
+      // Ads are paid up front, so cash limits the sales they bring. Organic sales carry on without it.
+      const organic = settled * ramp * (1 - adShare);
+      const fromAds = adsOff ? 0 : Math.min(settled * ramp * adShare, Math.max(0, cash) / adPerAdSale);
+      const units = Math.min(organic + fromAds, stock);
+      const adSpend = units > 0 ? units * (fromAds / (organic + fromAds)) * adPerAdSale : 0;
       stock -= units;
       const income = units * net;
-      cash += income / 2 - units * adPerUnit;
+      cash += income / 2 - adSpend;
       owed = income / 2;
 
       // Reorder only if units earn money after ads and the stock can still arrive and sell.
       const coming = Object.entries(arriving).reduce((s, [at, n]) => s + (at >= m ? n : 0), 0);
       const need = settled * (a.leadMonths + 1) - stock - coming;
       if (need >= a.moq / 2 && net - a.landed - adPerUnit > 0 && m + a.leadMonths < HORIZON) {
-        const units2 = Math.min(Math.max(need, a.moq), Math.max(0, cash) / a.landed);
+        // Keep enough cash to advertise the stock in hand and the stock being bought.
+        const spare = Math.max(0, cash - (stock + coming) * adPerUnit);
+        const units2 = Math.min(Math.max(need, a.moq), spare / (a.landed + adPerUnit));
         if (units2 >= a.moq) {
           cash -= units2 * a.landed;
           arriving[m + a.leadMonths] = (arriving[m + a.leadMonths] || 0) + units2;

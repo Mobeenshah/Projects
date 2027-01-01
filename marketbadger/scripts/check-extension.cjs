@@ -222,6 +222,12 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
   assert.equal(await german.inputValue('#amazonFee'), '4.2');
   await german.close();
 
+  // A search that mixes kinds of product gets no price, and says what to do.
+  pages['www.amazon.ca'] = abroad(goods.map(([n, , r, b], i) => [n, [5, 12, 250, 40, 220, 90, 15, 230, 25, 199][i], r, b]), (n) => `$${n.toFixed(2)}`, (b) => `${b}+ bought in past month`, String);
+  seen = await visit('www.amazon.ca', 3);
+  assert.equal(seen.big, 'Search is too broad');
+  if (process.argv[7]) await shop.screenshot({ path: process.argv[7] });
+
   seen = await visit('www.amazon.co.jp', 1);
   assert.match(seen.facts, /¥7,518.*3,000 to 3,999/);
 

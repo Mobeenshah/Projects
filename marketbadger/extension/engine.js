@@ -302,7 +302,9 @@ const quantile = (sorted, q) => {
 /**
  * Reads the niche from its listings: [{ title, price, reviews, badge }], badge null when absent.
  * `entrant` is an ASSUMPTION about a new listing's settled sales: from a quarter of what the
- * slower listings sell, up to what the middle listing is known to sell.
+ * slower listings sell, up to what the middle listing is known to sell. When reviews are known, the top
+ * is also held to what listings with few reviews really sell here, or to half the slower listings when
+ * no such listing sells: a newcomer does not start out selling like a brand with thousands of reviews.
  */
 function readNiche(listings) {
   const rows = listings.map((l) => ({ ...l, range: badgeRange(l.badge) }));
@@ -314,9 +316,18 @@ function readNiche(listings) {
   let entrant = null;
   if (badged.length >= 3) {
     const lows = rows.map((r) => Math.max(r.range.low, 10)).sort((a, b) => a - b);
-    const high = Math.max(quantile(lows, 0.5), 10);
-    entrant = { low: Math.max(3, quantile(lows, 0.25) * 0.25), high };
+    const slow = quantile(lows, 0.25);
+    const low = Math.max(3, slow * 0.25);
+    let high = Math.max(quantile(lows, 0.5), 10);
+    if (withReviews.length >= 5) {
+      const young = withReviews.filter((r) => r.reviews < 500).map((r) => r.range.low);
+      high = Math.min(high, Math.max(slow * 0.5, ...young));
+    }
+    entrant = { low, high: Math.max(high, low) };
   }
+  // Products of one kind cost roughly the same. A wide middle half means the search mixes several kinds.
+  const prices = rows.map((r) => r.price).filter((n) => n > 0).sort((a, b) => a - b);
+  const middle = prices.length >= 8 ? [quantile(prices, 0.25), quantile(prices, 0.75)] : null;
   return {
     listings: rows.length,
     badged: badged.length,
@@ -327,6 +338,7 @@ function readNiche(listings) {
     youngWinners: withReviews.filter((r) => r.reviews < 200 && r.range.low >= 100).length,
     reviewed: withReviews.length,
     entrant,
+    mixed: middle && middle[1] > middle[0] * 2.5 ? middle : null,
   };
 }
 
@@ -433,18 +445,23 @@ function runOnce(a, rand) {
       // and carry on with organic sales only.
       const adsOff = selling > 3 && adPerAdSale > net;
       const adPerUnit = adsOff ? 0 : adShare * adPerAdSale;
-      let units = Math.min(settled * ramp * (adsOff ? 1 - adShare : 1), stock);
-      if (adPerUnit > 0) units = Math.min(units, Math.max(0, cash) / adPerUnit); // ads are paid up front
+      // Ads are paid up front, so cash limits the sales they bring. Organic sales carry on without it.
+      const organic = settled * ramp * (1 - adShare);
+      const fromAds = adsOff ? 0 : Math.min(settled * ramp * adShare, Math.max(0, cash) / adPerAdSale);
+      const units = Math.min(organic + fromAds, stock);
+      const adSpend = units > 0 ? units * (fromAds / (organic + fromAds)) * adPerAdSale : 0;
       stock -= units;
       const income = units * net;
-      cash += income / 2 - units * adPerUnit;
+      cash += income / 2 - adSpend;
       owed = income / 2;
 
       // Reorder only if units earn money after ads and the stock can still arrive and sell.
       const coming = Object.entries(arriving).reduce((s, [at, n]) => s + (at >= m ? n : 0), 0);
       const need = settled * (a.leadMonths + 1) - stock - coming;
       if (need >= a.moq / 2 && net - a.landed - adPerUnit > 0 && m + a.leadMonths < HORIZON) {
-        const units2 = Math.min(Math.max(need, a.moq), Math.max(0, cash) / a.landed);
+        // Keep enough cash to advertise the stock in hand and the stock being bought.
+        const spare = Math.max(0, cash - (stock + coming) * adPerUnit);
+        const units2 = Math.min(Math.max(need, a.moq), spare / (a.landed + adPerUnit));
         if (units2 >= a.moq) {
           cash -= units2 * a.landed;
           arriving[m + a.leadMonths] = (arriving[m + a.leadMonths] || 0) + units2;
@@ -506,7 +523,7 @@ const pct = (n) => `${Math.round(n * 100)}%`;
 /** Smallest change to one input that reaches the "dig in" odds, or null if none does. */
 function flip(p, key, from, to) {
   const odds = (v) => {
-    const r = simulateLaunch({ ...p, [key]: v }, { runs: 500 });
+    const r = simulateLaunch({ ...p, [key]: v });
     return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
   };
   if (!odds(to)) return null;
@@ -528,7 +545,7 @@ function maxLanded(input) {
   const most = Math.min(input.price, (input.budget - setup) / input.firstOrder);
   if (most <= 0.01) return null;
   const strong = (landed) => {
-    const r = simulateLaunch({ ...p, entrant, landed }, { runs: 500 });
+    const r = simulateLaunch({ ...p, entrant, landed });
     return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
   };
   if (strong(most)) return Math.floor(most * 100) / 100;
@@ -603,6 +620,7 @@ function judge(input) {
   if (launch.chanceLoseHalf > RULES.maxLoseHalf) add('check', `${pct(launch.chanceLoseHalf)} of simulated launches lost more than half your budget.`);
   if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
   if (niche.badged < RULES.minBadged && !input.entrant) add('gap', `Only ${niche.badged} listings show a sales badge, so the demand picture is thin.`);
+  if (niche.mixed) add('gap', `These listings look like different kinds of product: half of them cost between ${exact(niche.mixed[0])} and ${exact(niche.mixed[1])}. Search for the exact product, or remove the ones that don’t compete with it.`);
   if (input.entrant) add('gap', 'The sales range is your own figure, not read from Amazon badges.');
   if (niche.reviewed >= 5 && niche.youngWinners === 0) add('check', 'No listing under 200 reviews shows 100+ sales a month. There is no sign that newcomers break in here.');
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);

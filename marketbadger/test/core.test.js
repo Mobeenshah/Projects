@@ -142,3 +142,31 @@ test('stores, money and units', () => {
   assert.deepEqual(fromMetric({ length: 30.48, width: 20.32, height: 10.16, weight: 0.68 }), { length: 12, width: 8, height: 4, weight: 1.5 });
   for (const m of Object.keys(MARKETS)) assert.ok(maxLanded({ ...idea, market: m, pkg: m === 'US' ? idea.pkg : box(25, 18, 8, 0.45), price: 40 * MARKETS[m].fx, budget: 9000 * MARKETS[m].fx, fees: ['US', 'CA'].includes(m) ? undefined : { fulfilment: 4 * MARKETS[m].fx, referral: 0.15, tax: 0.2 } }) > 0, m);
 });
+
+test('a lower landed cost never makes a launch worse, and “Pay up to” agrees with the full verdict', () => {
+  const searches = {
+    giants: [50000, 30000, 20000, 20000, 20000, 10000, 9000, 5000, 3000, 2000, 1000, 500], // where $1 once looked worse than $9
+    middling: [3000, 2000, 1000, 700, 500, 300, 200, 100, 50, null], slow: [500, 300, 200, 100, 100, 50, 50, null],
+  };
+  const costs = [0.1, 0.5, 1, 2, 3, 5, 7, 9, 11, 13];
+  for (const [name, badges] of Object.entries(searches)) for (const reviews of [undefined, 5000, 40]) {
+    const p = { ...idea, price: 39.95, budget: 5000, firstOrder: 300, pkg: box(10, 7, 3, 1), listings: badges.map((badge) => ({ badge, reviews })) };
+    const { entrant } = readNiche(p.listings);
+    const odds = costs.map((landed) => simulateLaunch({ ...p, entrant, landed }).chanceOfProfit);
+    // A few points of slack: a dearer unit can rule out a late second order that would not have sold in time.
+    odds.forEach((o, i) => i && assert.ok(o <= odds[i - 1] + 0.04, `${name} ${reviews}: ${costs[i - 1]} -> ${costs[i]} went ${odds[i - 1]} -> ${o}`));
+    const most = maxLanded(p);
+    for (const part of [0.1, 0.5, 0.95]) if (most) assert.notEqual(judge({ ...p, landed: most * part }).code, 'leave', `${name} at ${part} of ${most}`);
+  }
+});
+
+test('a newcomer is not assumed to sell like a big brand, and a mixed search is flagged', () => {
+  const rows = (reviews, prices) => [20000, 10000, 9000, 5000, 3000, 2000, 1000, 500].map((badge, i) => ({ badge, reviews, price: prices[i] }));
+  const same = [39, 42, 45, 38, 51, 36, 44, 40];
+  const big = readNiche(rows(9000, same));
+  assert.ok(big.entrant.high <= 1000);
+  assert.equal(big.mixed, null);
+  const broad = rows(9000, [12, 250, 40, 220, 90, 15, 230, 25]);
+  assert.ok(readNiche(broad).mixed);
+  assert.ok(judge({ ...idea, listings: broad }).reasons.some((r) => /different kinds/.test(r.text)));
+});

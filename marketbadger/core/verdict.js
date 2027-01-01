@@ -14,7 +14,7 @@ const pct = (n) => `${Math.round(n * 100)}%`;
 /** Smallest change to one input that reaches the "dig in" odds, or null if none does. */
 function flip(p, key, from, to) {
   const odds = (v) => {
-    const r = simulateLaunch({ ...p, [key]: v }, { runs: 500 });
+    const r = simulateLaunch({ ...p, [key]: v });
     return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
   };
   if (!odds(to)) return null;
@@ -36,7 +36,7 @@ export function maxLanded(input) {
   const most = Math.min(input.price, (input.budget - setup) / input.firstOrder);
   if (most <= 0.01) return null;
   const strong = (landed) => {
-    const r = simulateLaunch({ ...p, entrant, landed }, { runs: 500 });
+    const r = simulateLaunch({ ...p, entrant, landed });
     return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
   };
   if (strong(most)) return Math.floor(most * 100) / 100;
@@ -111,6 +111,7 @@ export function judge(input) {
   if (launch.chanceLoseHalf > RULES.maxLoseHalf) add('check', `${pct(launch.chanceLoseHalf)} of simulated launches lost more than half your budget.`);
   if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
   if (niche.badged < RULES.minBadged && !input.entrant) add('gap', `Only ${niche.badged} listings show a sales badge, so the demand picture is thin.`);
+  if (niche.mixed) add('gap', `These listings look like different kinds of product: half of them cost between ${exact(niche.mixed[0])} and ${exact(niche.mixed[1])}. Search for the exact product, or remove the ones that don’t compete with it.`);
   if (input.entrant) add('gap', 'The sales range is your own figure, not read from Amazon badges.');
   if (niche.reviewed >= 5 && niche.youngWinners === 0) add('check', 'No listing under 200 reviews shows 100+ sales a month. There is no sign that newcomers break in here.');
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);

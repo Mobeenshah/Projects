@@ -166,25 +166,28 @@
     const paid = Number(landed.querySelector('input').value);
     const wrong = !product.price ? 'Amazon shows no price here, so there is nothing to work out.' : problem({ ...input, landed: 1 });
     const evidence = readNiche(listings);
-    const most = wrong ? null : maxLanded(input);
+    const most = wrong || evidence.mixed ? null : maxLanded(input);
     const missing = FEES.length && problem({ ...input, price: 1, landed: 1, budget: 1, firstOrder: 1 }); // the store's fees
     const say = (big, small, no = false) => { out.big.textContent = big; out.big.className = `big${no ? ' no' : ''}${big.length > 18 ? ' long' : ''}`; out.small.textContent = small; };
 
     if (product.price && missing) say('Needs Amazon’s fee', `MarketBadger doesn’t have the Amazon fees for ${country} yet. Open “My numbers” below. ${missing}`);
     else if (wrong) say('Can’t judge', wrong);
     else if (!evidence.entrant) say('Can’t judge yet', listings.length ? 'Too few products in this search show how many were bought.' : 'Search Amazon for this kind of product first, so there are rivals to compare with.');
+    else if (evidence.mixed) say('Search is too broad', `“${niche.query}” shows different kinds of product, half of them from ${exact(evidence.mixed[0])} to ${exact(evidence.mixed[1])}. Search for this exact kind of product to get a figure you can trust.`);
     // Hardly anything can be made and shipped for a tenth of its selling price.
     else if (most && most < product.price * 0.1) say('Skip it', `It would only work if each unit cost you ${exact(most)} or less, landed.`, true);
     else if (most) say(`Pay up to ${exact(most)}`, `per unit, landed, to have good odds selling at this price with ${cash(mine.budget)}.`);
     else say('Skip it', `No supplier cost gives good odds at this price with ${cash(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
 
     out.verdict.textContent = '';
-    if (!wrong && evidence.entrant && paid > 0) {
+    if (!wrong && evidence.entrant && !evidence.mixed && paid > 0) {
       const r = judge({ ...input, landed: paid });
       out.verdict.textContent = `At ${exact(paid)}: ${r.label}. ${Math.round(r.launch.chanceOfProfit * 100)}% of simulated first years made money.`;
     }
-    landed.hidden = Boolean(wrong) || !evidence.entrant;
+    const judged = !wrong && evidence.entrant && !evidence.mixed;
+    landed.hidden = !judged;
     out.note.textContent = [
+      judged && rates && !product.pkg && `Assumes it packs to ${pkg.length} × ${pkg.width} × ${pkg.height} ${units.size} and ${pkg.weight} ${units.weight}. A bigger box lowers this figure. Open the product to use its own size.`,
       !ownNumbers && !missing && 'These are starting numbers. Open “My numbers” and enter yours.',
       evidence.entrant && !niche.here && `Compared with your last search, “${niche.query}”.`,
     ].filter(Boolean).join(' ');
