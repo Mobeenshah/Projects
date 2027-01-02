@@ -52,9 +52,9 @@ globalThis.chrome = { storage: { local: { get: async () => ({}), set: async () =
 <script src="panel.js"></script>
 <script>
 {
-  // The full report and tracking need the installed plugin.
+  // The full report, tracking and export need the installed plugin.
   const off = document.createElement('style');
-  off.textContent = 'aside .full, aside .track { display: none !important; }';
+  off.textContent = 'aside .full, aside .track, .foot .export { display: none !important; }';
   const wait = setInterval(() => { const root = document.getElementById('marketbadger')?.shadowRoot; if (root) { clearInterval(wait); root.append(off); } }, 50);
 }
 </script>
