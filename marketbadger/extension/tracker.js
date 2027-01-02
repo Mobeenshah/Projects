@@ -39,14 +39,12 @@ globalThis.MarketBadgerTracker = (() => {
   }
 
   function csv(items) {
-    // A leading = + - @ would run as a formula in a spreadsheet, so such text gets a quote mark in front.
-    const cell = (v) => { const s = v == null ? '' : typeof v === 'string' && /^[=+\-@\t]/.test(v) ? `'${v}` : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [['store', 'asin', 'title', 'date', 'currency', 'price', 'reviews', 'bought_past_month_at_least']];
     for (const i of items) {
       const { host, currency } = MARKETS[i.market || 'US'];
       for (const [day, ...figures] of i.readings) rows.push([host, i.asin, i.title, day, currency, ...figures]);
     }
-    return rows.map((r) => r.map(cell).join(',')).join('\n') + '\n';
+    return rows;
   }
 
   return { get, start, stop, record, all, csv };

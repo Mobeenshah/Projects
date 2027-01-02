@@ -53,11 +53,18 @@ globalThis.MarketBadgerReader = (() => {
     return card && card.querySelector('img') && readCard(card).title ? card : null;
   }
 
+  /** The product page's table of details, with a gap between cells so that neighbours don't run together. */
+  const detailsText = () => ['#prodDetails', '#detailBullets_feature_div', '#productDetails_feature_div'].map((s) => {
+    const box = document.querySelector(s);
+    const cells = box ? [...box.querySelectorAll('th, td, li')].filter((n) => !n.querySelector('th, td, li')) : [];
+    return cells.length ? cells.map(text).join(' ') : text(box);
+  }).join(' ');
+
   /** "10 x 7 x 3 inches; 1.1 Pounds" from the open product page, in centimetres and kilograms. */
   const CM = { in: 2.54, inch: 2.54, inches: 2.54, zoll: 2.54, '"': 2.54, cm: 1, centimeters: 1, centimetres: 1, zentimeter: 1, 'centimètres': 1, 'centímetros': 1, centimetri: 1, mm: 0.1, millimeters: 0.1, millimetres: 0.1 };
   const KG = { pounds: 0.45359237, pound: 0.45359237, lb: 0.45359237, lbs: 0.45359237, ounces: 0.0283495, ounce: 0.0283495, oz: 0.0283495, kg: 1, kilograms: 1, kilogramm: 1, kilogrammes: 1, kilogramos: 1, chilogrammi: 1, g: 0.001, gr: 0.001, grams: 0.001, gramm: 0.001, grammes: 0.001, gramos: 0.001, grammi: 0.001 };
   function readPackage() {
-    const details = ['#prodDetails', '#detailBullets_feature_div', '#productDetails_feature_div'].map((s) => text(document.querySelector(s))).join(' ');
+    const details = detailsText();
     const n = String.raw`([\d.,]+)\s*"?\s*[LWDHTB]?\s*`;
     const unit = (table) => Object.keys(table).sort((a, b) => b.length - a.length).join('|');
     const weight = String.raw`([\d.,]+)\s*(${unit(KG)})(?!\p{L})`;
@@ -74,6 +81,13 @@ globalThis.MarketBadgerReader = (() => {
     return { length: best.sides[0], width: best.sides[1], height: best.sides[2], weight: kg, packed: best.packed };
   }
 
+  /** "Best Sellers Rank #1,234 in Kitchen & Dining", on stores in English. */
+  function readRank() {
+    const details = detailsText();
+    const m = /Best Sellers Rank:?\s*#?([\d,]+) in ([^(#>]{2,40}?)\s*(?:\(|#|$|\d)/.exec(details);
+    return m ? { place: number(m[1]), where: m[2].trim() } : null;
+  }
+
   function readProductPage() {
     if (!document.querySelector('#productTitle')) return null;
     return {
@@ -83,30 +97,27 @@ globalThis.MarketBadgerReader = (() => {
       reviews: number(text(document.querySelector('#acrCustomerReviewText'))),
       badge: badge(document.querySelector('#social-proofing-faceout-title-tk_bought')),
       pkg: readPackage(),
+      rank: readRank(),
+      amazonSells: /^Amazon\.\w/.test(text(document.querySelector('#sellerProfileTriggerId') || document.querySelector('#merchant-info')).replace(/^.*sold by /i, '')),
       department: text(document.querySelector('#wayfinding-breadcrumbs_feature_div a')),
     };
   }
 
-  /** The unpaid results of the open search, or null when this is not a search. */
+  const cards = () => [...document.querySelectorAll(CARD)];
+
+  /** The unpaid results of the open search, or null when this is not a search. `listings` are the first 20, which stand for the market. */
   function readSearch() {
     const seen = new Set();
-    const listings = [];
+    const all = [];
     let ads = 0;
-    for (const card of document.querySelectorAll(CARD)) {
+    for (const card of cards()) {
       if (isAd(card)) { ads += 1; continue; } // paid places say nothing about what ranks
-      if (seen.has(card.dataset.asin) || listings.length === 20) continue;
+      if (seen.has(card.dataset.asin)) continue;
       seen.add(card.dataset.asin);
-      listings.push(readCard(card));
+      all.push(readCard(card));
     }
-    return listings.length ? { query: new URLSearchParams(location.search).get('k') || '', ads, listings } : null;
+    return all.length ? { query: new URLSearchParams(location.search).get('k') || '', ads, listings: all.slice(0, 20), all } : null;
   }
 
-  function readPage() {
-    const search = readSearch();
-    if (search) return { kind: 'search', ...search };
-    const product = readProductPage();
-    return product ? { kind: 'product', listings: [product] } : { kind: 'none', why: 'No products found on this page. Open an Amazon search or product page.' };
-  }
-
-  return { number, readPage, readSearch, readProductPage, readCard, cardAt };
+  return { number, cards, readSearch, readProductPage, readCard, cardAt };
 })();

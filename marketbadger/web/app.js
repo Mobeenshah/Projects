@@ -1,4 +1,4 @@
-import { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON } from '/core/index.js';
+import { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON, odds, maxLanded, supplierWords, supplierLink, supplierMessage, trendsLink } from '/core/index.js';
 
 const LOOKUP = true; // the single-file demo is built with this off
 const KEY = 'marketbadger.v1';
@@ -11,7 +11,6 @@ const el = (tag, props = {}, ...children) => {
 
 const dollars = (n) => moneyFor(state.form.market).whole(n);
 const cents = (n) => moneyFor(state.form.market).exact(n);
-const percent = (n) => `${Math.round(n * 100)}%`;
 /** "2K+" -> 2000, "1,234" -> 1234, "" -> null */
 const count = (text) => {
   const m = /^\s*([\d.,]+)\s*([km])?\+?\s*$/i.exec(text || '');
@@ -66,11 +65,12 @@ function toInput({ form: f, listings }) {
 
 // ---------- drawing ----------
 const LEADS = {
-  dig: 'The numbers hold up on your budget. Order samples and get the quote in writing.',
-  proof: 'It could work, but something below is unproven. Fix that before you pay a supplier.',
+  dig: 'At this cost the money works on your budget. Now confirm the points under “Check before you order”.',
+  proof: 'It could make money, but there is little room for anything to go wrong.',
   leave: 'On your budget this idea is more likely to cost you money than make it.',
+  unknown: 'There is not enough sales evidence to work out a first year. Add listings, or your own sales range.',
 };
-const LEVELS = { stop: 'Rules it out', gap: 'Unproven', check: 'Warning', good: 'In favour' };
+const LEVELS = { stop: 'Rules it out', check: 'Warning', good: 'In favour' };
 
 function drawVerdict() {
   const input = toInput(state);
@@ -80,21 +80,25 @@ function drawVerdict() {
   $('ideaTitle').textContent = state.form.name || 'Your idea';
   $('verdict').textContent = last ? last.label : 'Not yet';
   $('mini').textContent = last ? last.label : '';
+  $('hero').className = `hero ${last ? last.code : ''}`;
   $('lead').textContent = last ? LEADS[last.code] : wrong;
   $('save').disabled = !last;
 
   const facts = [];
   if (last?.launch) {
     const { chanceOfProfit, result, upFront } = last.launch;
-    facts.push([percent(chanceOfProfit), 'of simulated first years made money']);
+    facts.push([odds(chanceOfProfit).replace(/^(.)/, (c) => c.toUpperCase()), 'of simulated first years made money']);
     facts.push([dollars(result.mid), `middle result after a year, counting leftover stock at half its cost. A bad year is ${dollars(result.low)}, a good one ${dollars(result.high)}`]);
     facts.push([dollars(upFront), `spent before the first sale, out of ${dollars(input.budget)}`]);
   }
   $('facts').replaceChildren(...facts.map(([n, text]) => el('div', {}, el('b', { textContent: n }), el('span', { textContent: text }))));
 
-  const order = { stop: 0, gap: 1, check: 2, good: 3 };
-  const reasons = last ? [...last.reasons].sort((a, b) => order[a.level] - order[b.level]) : [{ level: 'gap', text: wrong }];
+  const order = { stop: 0, check: 1, good: 2 };
+  const reasons = (last?.reasons || []).filter((r) => r.level !== 'gap').sort((a, b) => order[a.level] - order[b.level]);
   $('reasons').replaceChildren(...reasons.map((r) => el('li', { className: r.level }, el('b', { textContent: LEVELS[r.level] }), el('span', { textContent: r.text }))));
+  const todo = last ? last.reasons.filter((r) => r.level === 'gap').map((r) => r.text) : [wrong];
+  $('todoBox').hidden = !todo.length;
+  $('todo').replaceChildren(...todo.map((t) => el('li', { textContent: t })));
 
   const flips = last?.flips || [];
   $('flipBox').hidden = !flips.length;
@@ -112,16 +116,30 @@ function drawVerdict() {
   drawMoney();
   drawChart();
   drawNiche(input);
+  drawSupplier(wrong ? null : maxLanded(input));
+}
+
+let most = null;
+function drawSupplier(limit = most) {
+  most = limit;
+  const words = (state.words ?? supplierWords(state.form.name, { listings: state.listings })).trim();
+  if (document.activeElement !== $('words')) $('words').value = words;
+  const units = number(state.form.firstOrder) || 300;
+  $('alibaba').href = supplierLink(words, { most, units });
+  $('alibaba').textContent = most ? `Open verified suppliers under ${cents(most)}` : 'Open verified suppliers';
+  $('trends').href = trendsLink(words, state.form.market);
+  $('message').textContent = supplierMessage(words || 'my product', units, MARKETS[state.form.market].country);
+  for (const id of ['alibaba', 'trends']) $(id).hidden = !words;
 }
 
 function drawMoney() {
   const u = last?.unit;
   $('moneyHead').textContent = u ? `Where each ${cents(u.price)} sale goes` : 'Where the money goes';
   const rows = u ? [
-    ['Landed cost', u.landed], ['Amazon fulfilment', u.fulfilment], ['Referral fee', u.referral],
+    ['Your supplier', u.landed, 'cost'], ['Amazon fulfilment', u.fulfilment], ['Referral fee', u.referral],
     ...(u.tax ? [['Sales tax', u.tax]] : []), ['Returns', u.returns],
     ...(u.placement ? [['Inbound placement', u.placement]] : []), ...(u.storage ? [['Storage, 2 months', u.storage]] : []),
-    [u.beforeAds < 0 ? 'Loss before ads' : 'Left before ads', u.beforeAds, 'keep'], ['Cost of an ad sale', u.adCostPerAdSale],
+    [u.beforeAds < 0 ? 'Loss before ads' : 'Left before ads', u.beforeAds, u.beforeAds < 0 ? 'loss' : 'keep'], ['Cost of an ad sale', u.adCostPerAdSale],
   ] : [];
   const most = Math.max(...rows.map((r) => Math.abs(r[1])), 1);
   $('money').replaceChildren(...rows.map(([name, value, cls = '']) => {
@@ -175,7 +193,7 @@ function drawChart() {
     nodes.push(svg('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: 'var(--line)' }));
     nodes.push(svg('text', { x: pad.l - 8, y: y(v) + 5, 'text-anchor': 'end', class: 'axis' }, short(v)));
   }
-  nodes.push(svg('polygon', { points: [...line('high'), ...line('low').reverse()].join(' '), fill: 'var(--hot)' }));
+  nodes.push(svg('polygon', { points: [...line('high'), ...line('low').reverse()].join(' '), fill: 'var(--mass)' }));
   nodes.push(svg('polyline', { points: line('mid').join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
   nodes.push(svg('line', { x1: pad.l, x2: w - pad.r, y1: y(budget), y2: y(budget), stroke: 'var(--ink)', 'stroke-dasharray': '3 4' }));
   nodes.push(svg('text', { x: pad.l + 6, y: y(budget) - 8 }, `Your ${dollars(budget)}`));
@@ -238,14 +256,14 @@ function drawRows() {
 
 function drawJournal() {
   const done = state.journal.filter((j) => j.result !== '' && Number.isFinite(Number(j.result)));
-  const made = (code) => { const s = done.filter((j) => j.code === code); return s.length ? `${s.filter((j) => Number(j.result) > 0).length} of ${s.length} “${{ dig: 'Dig in', proof: 'Needs proof', leave: 'Leave it' }[code]}” ideas made money.` : ''; };
+  const made = (code) => { const s = done.filter((j) => j.code === code); return s.length ? `${s.filter((j) => Number(j.result) > 0).length} of ${s.length} “${{ dig: 'Strong numbers', proof: 'Tight numbers', leave: 'Skip it' }[code]}” ideas made money.` : ''; };
   $('record').textContent = state.journal.length
     ? `${state.journal.length} saved, ${done.length} with a real result. ${['dig', 'proof', 'leave'].map(made).join(' ')}`
     : 'Save a verdict now, then come back and enter what really happened. That is how you find out whether to trust it.';
   $('copy').disabled = !state.journal.length;
   $('entries').replaceChildren(...state.journal.map((j) => el('div', { className: 'entry' },
     el('div', {}, el('b', { textContent: j.form.name || 'Unnamed idea' }),
-      el('small', { textContent: `${new Date(j.savedAt).toLocaleDateString()}: ${j.label}${j.chance == null ? '' : `, ${percent(j.chance)} of simulated years made money`}` })),
+      el('small', { textContent: `${new Date(j.savedAt).toLocaleDateString()}: ${j.label}${j.chance == null ? '' : `, ${odds(j.chance)} of simulated years made money`}` })),
     el('label', {}, `Real profit or loss after a year, ${moneyFor(j.form.market).symbol}`, el('input', {
       id: `result-${j.id}`, type: 'number', inputMode: 'decimal', value: j.result,
       oninput: (e) => { j.result = e.target.value; persist(); },
@@ -253,7 +271,7 @@ function drawJournal() {
     })),
     el('div', { className: 'actions' },
       el('button', { type: 'button', className: 'quiet', textContent: 'Open', onclick: () => {
-        state.form = { ...BASE, ...structuredClone(j.form) }; state.listings = structuredClone(j.listings); state.sample = false;
+        state.form = { ...BASE, ...structuredClone(j.form) }; state.listings = structuredClone(j.listings); state.words = null; state.sample = false;
         drawForm(); drawRows(); update(); scrollTo({ top: 0 });
       } }),
       el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: () => {
@@ -291,6 +309,7 @@ function takeHash() {
     form.market = market;
     state.form = form;
     state.listings = (Array.isArray(got.listings) ? got.listings : []).slice(0, 100).map(clean);
+    state.words = typeof got.words === 'string' && got.words ? got.words.slice(0, 80) : null;
     state.sample = false;
     return true;
   } catch { return false; }
@@ -348,7 +367,7 @@ function start(hot) {
     edited();
   });
   $('blank').addEventListener('click', () => {
-    state.form = { ...BASE, ...localFigures(state.form.market), market: state.form.market }; state.listings = Array.from({ length: 5 }, () => clean({})); state.sample = false;
+    state.form = { ...BASE, ...localFigures(state.form.market), market: state.form.market }; state.listings = Array.from({ length: 5 }, () => clean({})); state.words = null; state.sample = false;
     drawForm(); drawRows(); update(); $('name').focus();
   });
   $('addRow').addEventListener('click', () => { state.listings.push(clean({})); drawRows(); update(); $(`row-${state.listings.length - 1}-title`).focus(); });
@@ -371,6 +390,12 @@ function start(hot) {
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(state.journal, null, 2)); $('journalNote').textContent = 'Copied. Paste it somewhere safe as a backup.'; }
     catch { $('journalNote').textContent = 'The browser did not allow copying.'; }
+  });
+  $('words').addEventListener('input', (e) => { state.words = e.target.value || null; drawSupplier(); persist(); });
+  $('copyMessage').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('message').textContent); $('copyMessage').textContent = 'Copied'; }
+    catch { $('copyMessage').textContent = 'The browser did not allow copying'; }
+    setTimeout(() => { $('copyMessage').textContent = 'Copy the message'; }, 2500);
   });
   $('lookup').addEventListener('submit', lookUp);
   $('chart').addEventListener('pointermove', hover);

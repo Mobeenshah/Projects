@@ -59,7 +59,7 @@ These prices are my suggestion: below Jungle Scout's $29 to $49 and Vrdly's $29,
 ## Finding customers
 
 - Follow Jungle Scout's own start: a useful free plugin, seller groups and joint webinars.
-- Publish teardowns: "We checked this trending product. Leave it, and here is why."
+- Publish teardowns: "We checked this trending product. Skip it, and here is why."
 - Publish the scoreboard. Nobody else I found has that story to tell.
 - Avoid paying influencers who sell get-rich courses. They bring the beginners who cancel fastest.
 

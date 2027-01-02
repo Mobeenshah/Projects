@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded, MARKETS, marketOf, moneyFor, fromMetric } from '../core/index.js';
+import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded, odds, scoreProduct, scoreNiche, split, supplierWords, supplierLink, MARKETS, marketOf, moneyFor, fromMetric } from '../core/index.js';
 
 const box = (length, width, height, weight) => ({ length, width, height, weight });
 
@@ -53,9 +53,15 @@ test('niche reading', () => {
   assert.equal(readNiche(listings.slice(0, 2)).entrant, null);
 });
 
-test('a strong idea with a quote is a green light, and without one it is not', () => {
+test('the answer is about the money; what is unconfirmed is listed beside it', () => {
   assert.equal(judge(idea).code, 'dig');
-  assert.equal(judge({ ...idea, landedIsQuote: false }).code, 'proof');
+  const guess = judge({ ...idea, landedIsQuote: false });
+  assert.equal(guess.code, 'dig');
+  assert.ok(guess.reasons.some((r) => r.level === 'gap' && /in writing/.test(r.text)));
+  const cheap = judge({ ...idea, price: 35.99, landed: 1, landedIsQuote: false, budget: 5000, firstOrder: 300, entrant: { low: 30, high: 300 }, listings: [] });
+  assert.equal(cheap.label, 'Strong numbers', 'a $1 cost can not come back as doubtful money');
+  assert.match(cheap.reasons.filter((r) => r.level === 'gap').map((r) => r.text).join(' '), /very little.*30 to 300 a month/);
+  assert.deepEqual([odds(1), odds(0.8), odds(0)], ['over 95%', '80%', 'under 5%']);
 });
 
 test('bad ideas are turned down', () => {
@@ -63,10 +69,9 @@ test('bad ideas are turned down', () => {
   assert.equal(judge({ ...idea, budget: 3000 }).code, 'leave');
 });
 
-test('thin evidence never becomes a green light', () => {
-  assert.equal(judge({ ...idea, listings: listings.slice(0, 2) }).code, 'proof');
-  assert.equal(judge({ ...idea, listings: listings.slice(0, 4) }).code, 'proof');
-  assert.equal(judge({ ...idea, entrant: { low: 200, high: 400 } }).code, 'proof');
+test('thin evidence is always pointed out', () => {
+  assert.equal(judge({ ...idea, listings: listings.slice(0, 2) }).code, 'unknown');
+  for (const change of [{ listings: listings.slice(0, 4) }, { entrant: { low: 200, high: 400 } }]) assert.ok(judge({ ...idea, ...change }).reasons.some((r) => r.level === 'gap'));
 });
 
 test('what-would-change-it advice really changes the odds', () => {
@@ -169,4 +174,28 @@ test('a newcomer is not assumed to sell like a big brand, and a mixed search is 
   const broad = rows(9000, [12, 250, 40, 220, 90, 15, 230, 25]);
   assert.ok(readNiche(broad).mixed);
   assert.ok(judge({ ...idea, listings: broad }).reasons.some((r) => /different kinds/.test(r.text)));
+});
+
+test('the score rewards sales with few reviews, and never outruns the margin', () => {
+  const p = { category: 'Home & Kitchen', pkg: box(10, 7, 3, 1) };
+  const score = (price, badge, reviews) => scoreProduct({ price, badge, reviews }, p).score;
+  assert.ok(score(39, 500, 80) > score(39, 500, 9000));
+  assert.ok(score(39, 2000, 800) > score(39, 100, 800));
+  assert.ok(score(12, 5000, 20) <= 3, 'a $12 item has nothing left after fees and ads');
+  assert.equal(scoreProduct({ price: null, badge: 500 }, p), null);
+  const n = scoreNiche(listings.map((l) => ({ ...l, price: 39 })), p);
+  assert.ok(n.score > 0 && n.score <= 10 && n.newcomers === 3);
+  const s = split({ ...p, price: 39, landed: 8 });
+  assert.ok(Math.abs(s.amazon + s.tax + s.returns + s.ads + s.landed + s.profit - 39) < 1e-9, 'the parts add up to the price');
+});
+
+test('supplier searches drop the brand and ask for verified companies only', () => {
+  const rivals = ['imarku Chef Knife, 8 inch Kitchen Knife', 'Babish German Steel Chef Knife', 'KEEMAKE Japanese Kitchen Knife'].map((title) => ({ title }));
+  const title = 'HOSHANHO Japanese Chef Knife 8 Inch, Professional High Carbon Steel Kitchen Knife';
+  assert.equal(supplierWords(title, { query: 'chef knife', listings: rivals }), 'chef knife kitchen');
+  assert.equal(supplierWords(title), 'japanese chef knife carbon steel');
+  assert.equal(supplierWords('BAMBOO DRAWER DIVIDERS'), 'bamboo drawer dividers');
+  const url = new URL(supplierLink('chef knife', { most: 9.09, units: 300 }));
+  assert.equal(url.host, 'www.alibaba.com');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { SearchText: 'chef knife', assessmentCompany: 'true', ta: 'y', pricet: '9.09', moqt: '300' });
 });

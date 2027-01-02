@@ -506,32 +506,90 @@ function simulateLaunch(p, { runs = 2000, seed = 7 } = {}) {
 return { DEFAULTS, HORIZON, defaultsFor, unitEconomics, simulateLaunch };
 })();
 
+const score = (() => {
+// A 0 to 10 score from figures shown on the open page. It is a quick way to sort products, not a forecast.
+// The cut-offs are rules of thumb and have not been checked against real launches.
+
+const { badgeRange } = demand;
+const { defaultsFor, unitEconomics } = launch;
+
+const clamp = (n) => Math.max(0, Math.min(10, n));
+/** 0 at `none`, 10 at `full`, in equal steps for each doubling. */
+const climb = (v, none, full) => clamp((10 * Math.log(Math.max(v, 1e-9) / none)) / Math.log(full / none));
+const middle = (values) => { const v = [...values].sort((a, b) => a - b); return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : null; };
+
+/** Where the price of one unit goes once sales have settled, ads spread over every unit. */
+function split(p) {
+  const u = unitEconomics({ landed: 0, ...p });
+  const [low, high] = defaultsFor(p.market).adShareSettled;
+  const ads = u.adCostPerAdSale * ((low + high) / 2);
+  const amazon = u.referral + u.fulfilment + u.storage + u.placement;
+  return { price: p.price, amazon, tax: u.tax, returns: u.returns, ads, landed: u.landed, profit: u.beforeAds - ads };
+}
+
+const demandOf = (badge) => (badge >= 1 ? climb(badge, 30, 3000) : 0.5); // no badge: probably slow
+const easeOf = (reviews) => (reviews == null ? 5 : 10 - climb(reviews, 50, 20000));
+/** Share of the price left for the supplier and for you. A tenth is hopeless, three fifths is plenty. */
+const marginOf = (p) => clamp(((split({ ...p, landed: 0 }).profit / p.price - 0.1) / 0.5) * 10);
+
+function total(demand, ease, margin) {
+  // Without margin, neither sales nor weak rivals can save a product.
+  const score = Math.round(Math.min(0.3 * demand + 0.3 * ease + 0.4 * margin, margin + 3) * 10) / 10;
+  return { score, level: score >= 6.5 ? 'good' : score >= 4.5 ? 'fair' : 'weak', demand, ease, margin };
+}
+
+/** One product: its own sales, its own reviews and what its price leaves. Null without a price. */
+function scoreProduct(product, p) {
+  if (!(product.price > 0)) return null;
+  const s = total(demandOf(product.badge), easeOf(product.reviews), marginOf({ ...p, price: product.price }));
+  // Without any sign of sales it can't be called good.
+  return product.badge >= 1 || s.score <= 5 ? s : { ...s, score: 5, level: 'fair' };
+}
+
+/** A whole search: the middle listing, plus whether listings with few reviews already sell. */
+function scoreNiche(listings, p) {
+  const price = middle(listings.map((l) => l.price).filter((n) => n > 0));
+  if (!price || listings.length < 3) return null;
+  const reviews = middle(listings.map((l) => l.reviews).filter((n) => Number.isFinite(n)));
+  const sales = middle(listings.map((l) => badgeRange(l.badge).low));
+  const newcomers = listings.filter((l) => l.reviews != null && l.reviews < 200 && l.badge >= 100).length;
+  const ease = 0.6 * easeOf(reviews) + 0.4 * clamp((newcomers / listings.length / 0.3) * 10);
+  return { ...total(demandOf(sales), ease, marginOf({ ...p, price })), price, reviews, newcomers };
+}
+
+return { split, scoreProduct, scoreNiche };
+})();
+
 const verdict = (() => {
 // Turns the numbers into one of three answers, says why, and says what would change it.
+// The answer is about the money only. What still has to be confirmed is listed beside it and never changes it.
 // The thresholds are judgement calls. Tune them once the decision journal has real outcomes.
 
 const { hasRates, sizeTier } = fees;
 const { moneyFor } = markets;
 const { readNiche } = demand;
 const { defaultsFor, simulateLaunch, unitEconomics } = launch;
+const { split } = score;
 
 const RULES = { digIn: 0.65, leaveIt: 0.35, maxLoseHalf: 0.20, minBadged: 5, crowdedTop3: 0.70 };
 
-const LABELS = { dig: 'Dig in', proof: 'Needs proof', leave: 'Leave it' };
-const pct = (n) => `${Math.round(n * 100)}%`;
+const LABELS = { dig: 'Strong numbers', proof: 'Tight numbers', leave: 'Skip it', unknown: 'No sales data' };
+/** A simulation is never certain, so it does not get to say 100%. */
+const odds = (n) => (n > 0.95 ? 'over 95%' : n < 0.05 ? 'under 5%' : `${Math.round(n * 100)}%`);
+const pct = odds;
 
 /** Smallest change to one input that reaches the "dig in" odds, or null if none does. */
 function flip(p, key, from, to) {
-  const odds = (v) => {
+  const works = (v) => {
     const r = simulateLaunch({ ...p, [key]: v });
     return r.chanceOfProfit >= RULES.digIn && r.chanceLoseHalf <= RULES.maxLoseHalf;
   };
-  if (!odds(to)) return null;
+  if (!works(to)) return null;
   let bad = from;
   let good = to;
   for (let i = 0; i < 9; i++) {
     const mid = (bad + good) / 2;
-    if (odds(mid)) good = mid; else bad = mid;
+    if (works(mid)) good = mid; else bad = mid;
   }
   return good;
 }
@@ -580,16 +638,17 @@ function problem(input) {
 }
 
 /**
+ * advice: false skips working out what would change the answer, which takes most of the time.
  * input: { market?, price, landed, landedIsQuote, budget, firstOrder, category, pkg, listings, entrant?, fees? }
  */
-function judge(input) {
+function judge(input, { advice = true } = {}) {
   const wrong = problem(input);
   if (wrong) throw new Error(wrong);
   const { exact, whole } = moneyFor(input.market);
   const niche = readNiche(input.listings || []);
   const entrant = input.entrant || niche.entrant;
   const unit = unitEconomics(input);
-  // level: 'stop' rules the idea out, 'gap' blocks a green light until it is filled in,
+  // level: 'stop' rules the idea out, 'gap' still has to be confirmed,
   // 'check' is a warning, 'good' counts in its favour.
   const reasons = [];
   const add = (level, text) => reasons.push({ level, text });
@@ -601,7 +660,7 @@ function judge(input) {
   if (!entrant) {
     add('gap', `Not enough sales evidence. ${niche.badged} of ${niche.listings} listings show Amazon's "bought in past month" badge, and at least 3 are needed. Add more listings, or enter your own sales range.`);
     if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
-    return finish(unit.beforeAds <= 0 ? 'leave' : 'proof');
+    return finish(unit.beforeAds <= 0 ? 'leave' : 'unknown');
   }
 
   const p = { ...input, entrant };
@@ -611,30 +670,32 @@ function judge(input) {
   if (unit.beforeAds <= 0) add('stop', `You lose ${exact(-unit.beforeAds)} on every unit before spending anything on ads.`);
   if (!affordable) add('stop', `The first order and setup cost ${whole(launch.upFront)}, which is more than your ${whole(input.budget)} budget.`);
   if (launch.chanceOfProfit < RULES.leaveIt) {
-    add('stop', `Only ${pct(launch.chanceOfProfit)} of simulated launches ended the year with more money than you started with.`);
+    add('stop', `${launch.chanceOfProfit < 0.05 ? 'Under 5%' : `Only ${pct(launch.chanceOfProfit)}`} of simulated launches ended the year with more money than you started with.`);
   }
 
   if (unit.beforeAds > 0 && unit.adCostPerAdSale > unit.beforeAds) {
     add('check', `A sale from an ad costs about ${exact(unit.adCostPerAdSale)}, but a unit only earns ${exact(unit.beforeAds)}. Ad sales lose money until organic sales carry them.`);
   }
   if (launch.chanceLoseHalf > RULES.maxLoseHalf) add('check', `${pct(launch.chanceLoseHalf)} of simulated launches lost more than half your budget.`);
-  if (!input.landedIsQuote) add('gap', 'Your landed cost is a guess. Get a written supplier quote with freight and duty before you trust this.');
+  if (!input.landedIsQuote) add('gap', 'Get the landed cost in writing from a supplier, with freight and duty included.');
+  if (input.landed < 0.08 * input.price) add('gap', `${exact(input.landed)} is very little for something that sells at ${exact(input.price)}. Make sure it covers making it, freight and duty.`);
   if (niche.badged < RULES.minBadged && !input.entrant) add('gap', `Only ${niche.badged} listings show a sales badge, so the demand picture is thin.`);
   if (niche.mixed) add('gap', `These listings look like different kinds of product: half of them cost between ${exact(niche.mixed[0])} and ${exact(niche.mixed[1])}. Search for the exact product, or remove the ones that don’t compete with it.`);
-  if (input.entrant) add('gap', 'The sales range is an assumption, not worked out from competing listings.');
+  if (input.entrant) add('gap', `Confirm the demand. This assumes you sell ${whole(entrant.low).replace(/[^\d,]/g, '')} to ${whole(entrant.high).replace(/[^\d,]/g, '')} a month, which is an assumption, not worked out from competing listings.`);
   if (niche.reviewed >= 5 && niche.youngWinners === 0) add('check', 'No listing under 200 reviews shows 100+ sales a month. There is no sign that newcomers break in here.');
   if (niche.top3Share > RULES.crowdedTop3) add('check', `The top three listings hold at least ${pct(niche.top3Share)} of the sales visible on badges.`);
 
   if (niche.reviewed >= 5 && niche.youngWinners > 0) add('good', `${niche.youngWinners} listing${niche.youngWinners > 1 ? 's' : ''} under 200 reviews already sell${niche.youngWinners > 1 ? '' : 's'} 100+ a month, so newcomers can break in.`);
   if (unit.beforeAds > unit.adCostPerAdSale) add('good', `Even a sale from an ad makes money: ${exact(unit.beforeAds)} earned against about ${exact(unit.adCostPerAdSale)} of ads.`);
 
-  const stopped = reasons.some((r) => r.level === 'stop');
   const strong = launch.chanceOfProfit >= RULES.digIn && launch.chanceLoseHalf <= RULES.maxLoseHalf;
-  if (!stopped && !strong) add('check', `${pct(launch.chanceOfProfit)} of simulated launches made money. A clear green light needs ${pct(RULES.digIn)}.`);
-  const blocked = reasons.some((r) => r.level === 'gap');
+  const { profit } = split(input);
+  if (!strong && profit < 0 && unit.beforeAds > 0) add('stop', `Once ads are spread over every sale, you lose ${exact(-profit)} a unit.`);
+  const stopped = reasons.some((r) => r.level === 'stop');
+  if (!stopped && !strong) add('check', `${pct(launch.chanceOfProfit)} of simulated launches made money. Strong numbers need ${pct(RULES.digIn)}.`);
 
   const flips = [];
-  if (!strong && affordable) {
+  if (advice && !strong && affordable) {
     const landed = flip(p, 'landed', input.landed, 0.25 * input.landed);
     if (landed) flips.push({ key: 'landed', value: landed, text: `Land it for ${exact(landed)} or less instead of ${exact(input.landed)}` });
     const price = flip(p, 'price', input.price, 1.6 * input.price);
@@ -642,13 +703,72 @@ function judge(input) {
   }
   if (!affordable) flips.push({ key: 'budget', value: launch.upFront, text: `Order fewer units, or bring at least ${whole(Math.ceil(launch.upFront))}` });
 
-  return finish(stopped ? 'leave' : strong && !blocked ? 'dig' : 'proof', { launch, flips });
+  return finish(stopped ? 'leave' : strong ? 'dig' : 'proof', { launch, flips });
 }
 
-return { RULES, maxLanded, problem, judge };
+return { RULES, odds, maxLanded, problem, judge };
 })();
 
-const { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON } = { ...markets, ...fees, ...demand, ...launch, ...verdict };
+const supplier = (() => {
+// Links that open other sites when the user clicks them. MarketBadger itself never contacts these sites.
+
+const FLUFF = new Set(('a an and the of for with in on to by from your our new best top premium professional quality high perfect ideal great gift gifts women men kids adults '
+  + 'home upgraded upgrade improved version latest original amazing ultimate deluxe luxury super extra large small medium size sizes pack packs set sets pcs pc piece pieces count ct '
+  + 'inch inches cm mm oz lb ft black white grey gray red blue green pink brown beige silver gold color colors colour colours easy use free bpa amazon').split(' '));
+const words = (s) => (s || '').toLowerCase().match(/[\p{L}][\p{L}’'-]*/gu) || [];
+
+/**
+ * What to type into a supplier search: the words that name the kind of product, without the brand.
+ * Words shared with other listings, or typed by the shopper, name the product; a brand is rarely shared.
+ */
+function supplierWords(title, { query = '', listings = [] } = {}) {
+  const head = (title || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\S*[®™]\S*/g, ' ');
+  // Capitals alone are a brand or a model, unless the whole title is written that way.
+  const shouting = head === head.toUpperCase();
+  const plain = head.split(/\s+/).filter((w) => !/\d/.test(w) && (shouting || !/^\p{Lu}{4,}[,:]?$/u.test(w))).join(' ');
+  const all = [...new Set(words(plain))].filter((w) => w.length > 1 && !FLUFF.has(w));
+  const others = listings.filter((l) => l.title && l.title !== title).map((l) => new Set(words(l.title)));
+  const asked = new Set(words(query));
+  const shared = all.filter((w) => asked.has(w) || others.filter((o) => o.has(w)).length >= 2);
+  return (shared.length >= 2 ? shared : all).slice(0, 5).join(' ') || query;
+}
+
+/** Alibaba search, limited to inspected companies that take protected payment. */
+function supplierLink(text, { most, units } = {}) {
+  const q = new URLSearchParams({ SearchText: text, assessmentCompany: 'true', ta: 'y' });
+  if (most > 0) q.set('pricet', String(Math.ceil(most * 100) / 100)); // landed cost is higher than the factory price, so this only drops hopeless offers
+  if (units > 0) q.set('moqt', String(Math.round(units)));
+  return `https://www.alibaba.com/trade/search?${q}`;
+}
+
+const named = (country) => (/^United /.test(country) ? `the ${country}` : country);
+/** A first message that asks for everything a landed cost needs. */
+const supplierMessage = (text, units, country) => `Hello,
+
+I am looking for a manufacturer for: ${text}.
+First order: about ${Math.round(units).toLocaleString('en-US')} units, delivered to ${named(country)}.
+
+Please send me:
+1. Your unit price at this quantity, and at twice this quantity
+2. The price delivered to an Amazon warehouse in ${named(country)}, with duty included (DDP)
+3. The packed size and weight of one unit
+4. Sample price and delivery time
+5. Production time
+6. Test reports or certificates you hold for this product
+
+Is this your own design, and may I sell it under my own brand?
+
+Thank you`;
+
+const trendsLink = (text, market = 'US') => `https://trends.google.com/trends/explore?${new URLSearchParams({ geo: market, q: text })}`;
+
+const KEEPA = { US: 1, GB: 2, DE: 3, FR: 4, JP: 5, CA: 6, IT: 8, ES: 9, IN: 10, MX: 11 };
+const historyLink = (asin, market = 'US') => (KEEPA[market] && asin ? `https://keepa.com/#!product/${KEEPA[market]}-${encodeURIComponent(asin)}` : null);
+
+return { supplierWords, supplierLink, supplierMessage, trendsLink, historyLink };
+})();
+
+const { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON, odds, maxLanded, supplierWords, supplierLink, supplierMessage, trendsLink } = { ...markets, ...fees, ...demand, ...launch, ...verdict, ...score, ...supplier };
 
 const LOOKUP = false; // the single-file demo is built with this off
 const KEY = 'marketbadger.v1';
@@ -661,7 +781,6 @@ const el = (tag, props = {}, ...children) => {
 
 const dollars = (n) => moneyFor(state.form.market).whole(n);
 const cents = (n) => moneyFor(state.form.market).exact(n);
-const percent = (n) => `${Math.round(n * 100)}%`;
 /** "2K+" -> 2000, "1,234" -> 1234, "" -> null */
 const count = (text) => {
   const m = /^\s*([\d.,]+)\s*([km])?\+?\s*$/i.exec(text || '');
@@ -716,11 +835,12 @@ function toInput({ form: f, listings }) {
 
 // ---------- drawing ----------
 const LEADS = {
-  dig: 'The numbers hold up on your budget. Order samples and get the quote in writing.',
-  proof: 'It could work, but something below is unproven. Fix that before you pay a supplier.',
+  dig: 'At this cost the money works on your budget. Now confirm the points under “Check before you order”.',
+  proof: 'It could make money, but there is little room for anything to go wrong.',
   leave: 'On your budget this idea is more likely to cost you money than make it.',
+  unknown: 'There is not enough sales evidence to work out a first year. Add listings, or your own sales range.',
 };
-const LEVELS = { stop: 'Rules it out', gap: 'Unproven', check: 'Warning', good: 'In favour' };
+const LEVELS = { stop: 'Rules it out', check: 'Warning', good: 'In favour' };
 
 function drawVerdict() {
   const input = toInput(state);
@@ -730,21 +850,25 @@ function drawVerdict() {
   $('ideaTitle').textContent = state.form.name || 'Your idea';
   $('verdict').textContent = last ? last.label : 'Not yet';
   $('mini').textContent = last ? last.label : '';
+  $('hero').className = `hero ${last ? last.code : ''}`;
   $('lead').textContent = last ? LEADS[last.code] : wrong;
   $('save').disabled = !last;
 
   const facts = [];
   if (last?.launch) {
     const { chanceOfProfit, result, upFront } = last.launch;
-    facts.push([percent(chanceOfProfit), 'of simulated first years made money']);
+    facts.push([odds(chanceOfProfit).replace(/^(.)/, (c) => c.toUpperCase()), 'of simulated first years made money']);
     facts.push([dollars(result.mid), `middle result after a year, counting leftover stock at half its cost. A bad year is ${dollars(result.low)}, a good one ${dollars(result.high)}`]);
     facts.push([dollars(upFront), `spent before the first sale, out of ${dollars(input.budget)}`]);
   }
   $('facts').replaceChildren(...facts.map(([n, text]) => el('div', {}, el('b', { textContent: n }), el('span', { textContent: text }))));
 
-  const order = { stop: 0, gap: 1, check: 2, good: 3 };
-  const reasons = last ? [...last.reasons].sort((a, b) => order[a.level] - order[b.level]) : [{ level: 'gap', text: wrong }];
+  const order = { stop: 0, check: 1, good: 2 };
+  const reasons = (last?.reasons || []).filter((r) => r.level !== 'gap').sort((a, b) => order[a.level] - order[b.level]);
   $('reasons').replaceChildren(...reasons.map((r) => el('li', { className: r.level }, el('b', { textContent: LEVELS[r.level] }), el('span', { textContent: r.text }))));
+  const todo = last ? last.reasons.filter((r) => r.level === 'gap').map((r) => r.text) : [wrong];
+  $('todoBox').hidden = !todo.length;
+  $('todo').replaceChildren(...todo.map((t) => el('li', { textContent: t })));
 
   const flips = last?.flips || [];
   $('flipBox').hidden = !flips.length;
@@ -762,16 +886,30 @@ function drawVerdict() {
   drawMoney();
   drawChart();
   drawNiche(input);
+  drawSupplier(wrong ? null : maxLanded(input));
+}
+
+let most = null;
+function drawSupplier(limit = most) {
+  most = limit;
+  const words = (state.words ?? supplierWords(state.form.name, { listings: state.listings })).trim();
+  if (document.activeElement !== $('words')) $('words').value = words;
+  const units = number(state.form.firstOrder) || 300;
+  $('alibaba').href = supplierLink(words, { most, units });
+  $('alibaba').textContent = most ? `Open verified suppliers under ${cents(most)}` : 'Open verified suppliers';
+  $('trends').href = trendsLink(words, state.form.market);
+  $('message').textContent = supplierMessage(words || 'my product', units, MARKETS[state.form.market].country);
+  for (const id of ['alibaba', 'trends']) $(id).hidden = !words;
 }
 
 function drawMoney() {
   const u = last?.unit;
   $('moneyHead').textContent = u ? `Where each ${cents(u.price)} sale goes` : 'Where the money goes';
   const rows = u ? [
-    ['Landed cost', u.landed], ['Amazon fulfilment', u.fulfilment], ['Referral fee', u.referral],
+    ['Your supplier', u.landed, 'cost'], ['Amazon fulfilment', u.fulfilment], ['Referral fee', u.referral],
     ...(u.tax ? [['Sales tax', u.tax]] : []), ['Returns', u.returns],
     ...(u.placement ? [['Inbound placement', u.placement]] : []), ...(u.storage ? [['Storage, 2 months', u.storage]] : []),
-    [u.beforeAds < 0 ? 'Loss before ads' : 'Left before ads', u.beforeAds, 'keep'], ['Cost of an ad sale', u.adCostPerAdSale],
+    [u.beforeAds < 0 ? 'Loss before ads' : 'Left before ads', u.beforeAds, u.beforeAds < 0 ? 'loss' : 'keep'], ['Cost of an ad sale', u.adCostPerAdSale],
   ] : [];
   const most = Math.max(...rows.map((r) => Math.abs(r[1])), 1);
   $('money').replaceChildren(...rows.map(([name, value, cls = '']) => {
@@ -825,7 +963,7 @@ function drawChart() {
     nodes.push(svg('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: 'var(--line)' }));
     nodes.push(svg('text', { x: pad.l - 8, y: y(v) + 5, 'text-anchor': 'end', class: 'axis' }, short(v)));
   }
-  nodes.push(svg('polygon', { points: [...line('high'), ...line('low').reverse()].join(' '), fill: 'var(--hot)' }));
+  nodes.push(svg('polygon', { points: [...line('high'), ...line('low').reverse()].join(' '), fill: 'var(--mass)' }));
   nodes.push(svg('polyline', { points: line('mid').join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
   nodes.push(svg('line', { x1: pad.l, x2: w - pad.r, y1: y(budget), y2: y(budget), stroke: 'var(--ink)', 'stroke-dasharray': '3 4' }));
   nodes.push(svg('text', { x: pad.l + 6, y: y(budget) - 8 }, `Your ${dollars(budget)}`));
@@ -888,14 +1026,14 @@ function drawRows() {
 
 function drawJournal() {
   const done = state.journal.filter((j) => j.result !== '' && Number.isFinite(Number(j.result)));
-  const made = (code) => { const s = done.filter((j) => j.code === code); return s.length ? `${s.filter((j) => Number(j.result) > 0).length} of ${s.length} “${{ dig: 'Dig in', proof: 'Needs proof', leave: 'Leave it' }[code]}” ideas made money.` : ''; };
+  const made = (code) => { const s = done.filter((j) => j.code === code); return s.length ? `${s.filter((j) => Number(j.result) > 0).length} of ${s.length} “${{ dig: 'Strong numbers', proof: 'Tight numbers', leave: 'Skip it' }[code]}” ideas made money.` : ''; };
   $('record').textContent = state.journal.length
     ? `${state.journal.length} saved, ${done.length} with a real result. ${['dig', 'proof', 'leave'].map(made).join(' ')}`
     : 'Save a verdict now, then come back and enter what really happened. That is how you find out whether to trust it.';
   $('copy').disabled = !state.journal.length;
   $('entries').replaceChildren(...state.journal.map((j) => el('div', { className: 'entry' },
     el('div', {}, el('b', { textContent: j.form.name || 'Unnamed idea' }),
-      el('small', { textContent: `${new Date(j.savedAt).toLocaleDateString()}: ${j.label}${j.chance == null ? '' : `, ${percent(j.chance)} of simulated years made money`}` })),
+      el('small', { textContent: `${new Date(j.savedAt).toLocaleDateString()}: ${j.label}${j.chance == null ? '' : `, ${odds(j.chance)} of simulated years made money`}` })),
     el('label', {}, `Real profit or loss after a year, ${moneyFor(j.form.market).symbol}`, el('input', {
       id: `result-${j.id}`, type: 'number', inputMode: 'decimal', value: j.result,
       oninput: (e) => { j.result = e.target.value; persist(); },
@@ -903,7 +1041,7 @@ function drawJournal() {
     })),
     el('div', { className: 'actions' },
       el('button', { type: 'button', className: 'quiet', textContent: 'Open', onclick: () => {
-        state.form = { ...BASE, ...structuredClone(j.form) }; state.listings = structuredClone(j.listings); state.sample = false;
+        state.form = { ...BASE, ...structuredClone(j.form) }; state.listings = structuredClone(j.listings); state.words = null; state.sample = false;
         drawForm(); drawRows(); update(); scrollTo({ top: 0 });
       } }),
       el('button', { type: 'button', className: 'quiet', textContent: 'Delete', onclick: () => {
@@ -941,6 +1079,7 @@ function takeHash() {
     form.market = market;
     state.form = form;
     state.listings = (Array.isArray(got.listings) ? got.listings : []).slice(0, 100).map(clean);
+    state.words = typeof got.words === 'string' && got.words ? got.words.slice(0, 80) : null;
     state.sample = false;
     return true;
   } catch { return false; }
@@ -998,7 +1137,7 @@ function start(hot) {
     edited();
   });
   $('blank').addEventListener('click', () => {
-    state.form = { ...BASE, ...localFigures(state.form.market), market: state.form.market }; state.listings = Array.from({ length: 5 }, () => clean({})); state.sample = false;
+    state.form = { ...BASE, ...localFigures(state.form.market), market: state.form.market }; state.listings = Array.from({ length: 5 }, () => clean({})); state.words = null; state.sample = false;
     drawForm(); drawRows(); update(); $('name').focus();
   });
   $('addRow').addEventListener('click', () => { state.listings.push(clean({})); drawRows(); update(); $(`row-${state.listings.length - 1}-title`).focus(); });
@@ -1021,6 +1160,12 @@ function start(hot) {
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(state.journal, null, 2)); $('journalNote').textContent = 'Copied. Paste it somewhere safe as a backup.'; }
     catch { $('journalNote').textContent = 'The browser did not allow copying.'; }
+  });
+  $('words').addEventListener('input', (e) => { state.words = e.target.value || null; drawSupplier(); persist(); });
+  $('copyMessage').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('message').textContent); $('copyMessage').textContent = 'Copied'; }
+    catch { $('copyMessage').textContent = 'The browser did not allow copying'; }
+    setTimeout(() => { $('copyMessage').textContent = 'Copy the message'; }, 2500);
   });
   $('lookup').addEventListener('submit', lookUp);
   $('chart').addEventListener('pointermove', hover);

@@ -12,12 +12,13 @@
   <div class="in">
     <b class="logo"><svg viewBox="12 10 40 46" width="26" height="30" aria-hidden="true"><path d="M32 11c13 0 20 9 20 20 0 9-9 24-20 24S12 40 12 31c0-11 7-20 20-20z" fill="#fff"/><path d="M19 15c5-3 8 0 8 6l-1 17c0 4-4 8-7 6-4-4-7-9-7-13 0-7 3-13 7-16zM45 15c-5-3-8 0-8 6l1 17c0 4 4 8 7 6 4-4 7-9 7-13 0-7-3-13-7-16z" fill="#ff4a1c"/><path d="M27 47h10l-5 6z" fill="#111"/></svg><span>MarketBadger</span></b>
     <span id="mini" aria-hidden="true"></span>
-    <nav><a href="#listings">Listings</a><a href="#journal">Journal</a></nav>
+    <nav><a href="#form">Your numbers</a><a href="#suppliers">Suppliers</a><a href="#listings">Listings</a><a href="#journal">Journal</a></nav>
   </div>
 </header>
 
 <main>
-<section class="hero in" aria-label="Verdict">
+<section class="hero" id="hero" aria-label="Verdict">
+  <div class="in">
   <div class="say">
     <p id="sampleNote" hidden>Sample idea with made-up figures. <button class="link" id="blank" type="button">Start with your own</button></p>
     <p id="ideaTitle"></p>
@@ -30,13 +31,15 @@
     <div class="plot"><svg id="chart" role="img" aria-label="Cash in the bank over the first year"></svg><div id="tip" hidden></div></div>
     <details><summary>Show as a table</summary><div class="scroll"><table id="cashTable"><thead><tr><th>Month</th><th>Bad year</th><th>Middle</th><th>Good year</th></tr></thead><tbody></tbody></table></div></details>
   </figure>
+  </div>
 </section>
 
 <section class="in two">
   <div>
     <h2>Why</h2>
     <ul id="reasons"></ul>
-    <div id="flipBox"><h3>What would turn it into “Dig in”</h3><div id="flips"></div></div>
+    <div id="todoBox"><h3>Check before you order</h3><ul id="todo"></ul></div>
+    <div id="flipBox"><h3>What would make the numbers strong</h3><div id="flips"></div></div>
   </div>
   <div>
     <h2 id="moneyHead">Where the money goes</h2>
@@ -80,6 +83,21 @@
       <p class="note"><span id="adNote"></span> Ad figures start at the median of 90 Amazon businesses over the 12 months to November 2026. Samples, photos and design make up the setup cost. US and Canadian fees use the 2027 rate cards; clothing, dangerous goods, oversize items and holiday peak rates are not covered.</p>
     </details>
   </form>
+</section>
+
+<section class="in two" id="suppliers">
+  <div>
+    <h2>Find someone to make it</h2>
+    <p>This opens Alibaba with your limits set: companies marked Verified, protected payment, your price at most and your order size.</p>
+    <label>Supplier search words<input id="words" type="text" maxlength="80"></label>
+    <div class="actions"><a class="button" id="alibaba" target="_blank" rel="noopener noreferrer">Open verified suppliers</a><a class="button quiet" id="trends" target="_blank" rel="noopener noreferrer">See demand on Google Trends</a></div>
+    <p class="note">Verified means an inspection firm checked the company. It is not a check of this product, so order a sample. Don’t copy a brand or a patented design. MarketBadger is not connected with Alibaba or Google.</p>
+  </div>
+  <div>
+    <h3>First message to send</h3>
+    <pre id="message"></pre>
+    <button type="button" id="copyMessage" class="quiet">Copy the message</button>
+  </div>
 </section>
 
 <section class="in" id="listings">

@@ -11,7 +11,7 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 
 // Joins the modules: each keeps its own scope and hands its exports to the next one.
 let script = '';
-for (const name of ['markets', 'fees', 'demand', 'launch', 'verdict']) {
+for (const name of ['markets', 'fees', 'demand', 'launch', 'score', 'verdict', 'supplier']) {
   const source = await read(`core/${name}.js`);
   const names = [...source.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1]);
   const body = source
@@ -20,10 +20,10 @@ for (const name of ['markets', 'fees', 'demand', 'launch', 'verdict']) {
   script += `const ${name} = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();\n\n`;
 }
 await writeFile(new URL('extension/engine.js', root),
-  `// Made by npm run build from core/. Change core/ instead.\nglobalThis.MarketBadgerEngine = (() => {\n${script}return { ...markets, ...fees, ...demand, ...launch, ...verdict };\n})();\n`);
+  `// Made by npm run build from core/. Change core/ instead.\nglobalThis.MarketBadgerEngine = (() => {\n${script}return { ...markets, ...fees, ...demand, ...launch, ...verdict, ...score, ...supplier };\n})();\n`);
 
 const app = (await read('web/app.js'))
-  .replace(/^import \{([^}]+)\} from .*;$/m, 'const {$1} = { ...markets, ...fees, ...demand, ...launch, ...verdict };')
+  .replace(/^import \{([^}]+)\} from .*;$/m, 'const {$1} = { ...markets, ...fees, ...demand, ...launch, ...verdict, ...score, ...supplier };')
   .replace('const LOOKUP = true;', 'const LOOKUP = false;');
 script += app;
 if (/^\s*(import|export) /m.test(script)) throw new Error('A module line was left in the demo script.');
@@ -48,9 +48,11 @@ await writeFile(new URL('extension/app.html', root), (await read('web/index.html
   .replace('<script type="module" src="/app.js">', '<script src="app.js">'));
 
 let hover = await read('scripts/hover-demo.html');
-for (const file of ['engine', 'reader', 'tracker', 'panel']) {
+for (const file of ['engine', 'ui', 'reader', 'tracker', 'compare', 'panel']) {
   const code = await read(`extension/${file}.js`);
   hover = hover.replace(`<script src="${file}.js"></script>`, () => `<script>\n${code}</script>`);
 }
+const inline = async (family, file, weight) => `@font-face { font-family: '${family}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${(await readFile(new URL(`extension/fonts/${file}.woff2`, root))).toString('base64')}); }\n`;
+hover = hover.replace('<style>\n', `<style>\n${await inline('MB Sans', 'instrument-sans-latin-400-normal', 400)}${await inline('MB Sans', 'instrument-sans-latin-600-normal', 600)}${await inline('MB Display', 'sofia-sans-condensed-latin-800-normal', 800)}`);
 await writeFile(new URL('dist/hover-demo.html', root), hover);
 console.log('Built extension/engine.js, extension/app.html, dist/demo.html and dist/hover-demo.html');

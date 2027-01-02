@@ -4,6 +4,7 @@ Tells an Amazon seller whether a product idea is worth buying **with their own b
 
 - [What Jungle Scout lacks: the full analysis](docs/RESEARCH.md)
 - [Jungle Scout's pain points, ranked, and what we do about each](docs/PAIN_POINTS.md)
+- [Compared with Jungle Scout and AMZScout, feature by feature](docs/COMPARISON.md)
 - [The plan: next steps, pricing, risks](docs/PLAN.md)
 
 ## Run the web app
@@ -21,10 +22,20 @@ Open http://127.0.0.1:4173. In Chrome or Edge, the install icon in the address b
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose the `extension` folder.
-3. Search for a product on any Amazon store and rest your pointer on any result. The panel fills in by itself.
+3. Search for a product on any Amazon store. Each result gets a score. Rest your pointer on one and the panel fills in by itself.
 4. Open **My numbers** in the panel once and enter your budget. It remembers.
 
-**Track this product** keeps its price, reviews and sales figure in your browser, with no limit, and exports to a spreadsheet. **Full analysis** opens inside the plugin. Nothing else has to be running.
+| In the panel | What it does |
+|---|---|
+| Pay up to | The highest delivered cost per unit that still gives good odds on your budget |
+| Cost slider | What you keep from each sale, and whether the numbers are strong, tight or to be skipped |
+| Check before you order | What is assumed and still has to be confirmed. It never changes the answer about the money |
+| Find verified suppliers | Opens Alibaba with Verified Supplier, Trade Assurance, your price limit and your order size filled in |
+| Compare | The whole search in one table: sort, untick products that aren't rivals, export. The toolbar button opens it too |
+| Track | Keeps price, reviews and sales in your browser with no limit, and exports |
+| Full report | Opens inside the plugin. Nothing else has to be running |
+
+The plugin itself contacts no other site. Alibaba, Google Trends and Keepa open only when you click their links, and they then see the search words or product number. The score's formula is in `core/score.js`; its cut-offs are rules of thumb.
 
 After changing the plugin's files, press the reload arrow on `chrome://extensions` and refresh Amazon.
 
@@ -53,9 +64,10 @@ Never put the key in a file you commit. Don't put the server online with a key u
 
 | Checked | Not checked |
 |---|---|
-| 22 automated tests: fees, verdicts, server | Real Amazon pages, except three screenshots of amazon.com |
+| 24 automated tests: fees, verdicts, server | Real Amazon pages, except screenshots of earlier versions on amazon.com |
 | Eight fulfilment fees against an independent 2027 table | Lookup with a real Keepa key |
 | Web app in Chromium at phone and desktop widths | Safari, Firefox, real phones |
+| Alibaba's filter names, from two services that read its search | The Alibaba links opened in a real browser |
 | Plugin in Chromium on made-up US, Canadian, German and Japanese pages | **Whether the odds match real launches** |
 
 ## Where things are
@@ -72,6 +84,7 @@ Never put the key in a file you commit. Don't put the server online with a key u
 npm test                  engine and server tests
 npm run build             refresh the plugin's copies of the engine and the app, make the demo pages
 npm run test:extension    plugin check; needs Playwright
+npm run demo:video        dist/marketbadger-demo.mp4 for TikTok and Instagram; needs Playwright and ffmpeg
 ```
 
 **When Amazon changes its fees** (usually January), update `core/fees.js`. **To rename the product**, search the folder for "MarketBadger".

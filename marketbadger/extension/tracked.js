@@ -1,5 +1,8 @@
 const { badgeRange, MARKETS, moneyFor } = MarketBadgerEngine;
-const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+const { el, logo, fonts, TOKENS, download } = MarketBadgerUI;
+document.head.prepend(el('style', { textContent: TOKENS }));
+document.querySelector('#logo').append(logo());
+fonts();
 const whole = (n) => Math.round(n).toLocaleString('en-US');
 const latest = (readings, at) => [...readings].reverse().find((r) => r[at] != null)?.[at] ?? null;
 const change = (readings, at, show) => {
@@ -13,11 +16,9 @@ const sold = (n) => (n >= 1 ? `${whole(badgeRange(n).low)} to ${whole(badgeRange
 
 async function draw() {
   const items = await MarketBadgerTracker.all();
-  document.querySelector('#intro').textContent = items.length
-    ? `${items.length} product${items.length === 1 ? '' : 's'}, kept in this browser with no limit. A product gets a new reading each day you open an Amazon page that shows it.`
-    : 'Nothing tracked yet. On Amazon, point at a product and choose “Track this product”.';
-  document.querySelector('table').hidden = !items.length;
-  document.querySelector('#export').disabled = !items.length;
+  document.querySelector('#intro').textContent = `${items.length} product${items.length === 1 ? '' : 's'}, kept in this browser with no limit. A product gets a new reading each day you open an Amazon page that shows it.`;
+  document.querySelector('#list').hidden = !items.length;
+  document.querySelector('#start').hidden = Boolean(items.length) && location.hash !== '#start';
   document.querySelector('tbody').replaceChildren(...items.map((i) => {
     const r = i.readings;
     const [price, reviews, badge] = [1, 2, 3].map((at) => latest(r, at));
@@ -37,10 +38,9 @@ async function draw() {
       } })));
   }));
 }
-document.querySelector('#export').onclick = async () => {
-  const blob = new Blob(['\ufeff', MarketBadgerTracker.csv(await MarketBadgerTracker.all())], { type: 'text/csv' });
-  const link = el('a', { href: URL.createObjectURL(blob), download: 'marketbadger-tracked.csv' });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-};
+document.querySelector('#export').onclick = async () => download('marketbadger-tracked.csv', MarketBadgerTracker.csv(await MarketBadgerTracker.all()));
+const store = document.querySelector('#store');
+store.append(...Object.entries(MARKETS).map(([code, m]) => el('option', { value: code, textContent: m.host.replace('www.', '') })));
+store.value = Object.keys(MARKETS).find((m) => navigator.language.endsWith(`-${m}`)) || 'US';
+document.querySelector('#go').onclick = () => { location.href = `https://${MARKETS[store.value].host}/`; };
 draw();

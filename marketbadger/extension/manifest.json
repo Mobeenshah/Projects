@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MarketBadger",
-  "version": "0.3.2",
-  "description": "Point at a product on Amazon and see what you could pay for it, worked out against your own budget.",
+  "version": "0.4.0",
+  "description": "Point at a product on Amazon: see its score, what to pay a supplier, what you keep from each sale, and who could make it.",
   "minimum_chrome_version": "111",
   "permissions": [
     "scripting",
@@ -62,16 +62,17 @@
       ],
       "js": [
         "engine.js",
+        "ui.js",
         "reader.js",
         "tracker.js",
+        "compare.js",
         "panel.js"
       ],
       "run_at": "document_idle"
     }
   ],
   "action": {
-    "default_title": "MarketBadger",
-    "default_popup": "popup.html"
+    "default_title": "MarketBadger"
   },
   "icons": {
     "16": "icons/16.png",
@@ -82,7 +83,8 @@
     {
       "resources": [
         "tracked.html",
-        "app.html"
+        "app.html",
+        "fonts/*.woff2"
       ],
       "matches": [
         "https://www.amazon.com/*",
