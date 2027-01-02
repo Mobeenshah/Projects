@@ -120,9 +120,11 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
   const maker = new URL(await panel.locator('.supplier').getAttribute('href'));
   assert.equal(maker.host, 'www.alibaba.com');
   assert.equal(maker.searchParams.get('assessmentCompany'), 'true');
-  assert.equal(`$${Number(maker.searchParams.get('pricet')).toFixed(2)}`, await panel.locator('.big').textContent());
+  assert.equal(maker.searchParams.get('ta'), 'y');
+  assert.match(maker.pathname, /^\/products\/[a-z_]+\.html$/);
   await panel.locator('#words').fill('drawer divider');
-  assert.match(await panel.locator('.supplier').getAttribute('href'), /SearchText=drawer\+divider/);
+  assert.match(await panel.locator('.supplier').getAttribute('href'), /\/products\/drawer_divider\.html/);
+  assert.match(await panel.locator('a', { hasText: 'see all suppliers' }).getAttribute('href'), /SearchText=drawer\+divider/);
   assert.match(await panel.locator('.links').textContent(), /Google Trends/);
   const roomy = await panel.locator('.big').textContent();
   await panel.locator('summary').click();
@@ -241,7 +243,7 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
   const odds = /^(.+%) of simulated/.exec(await panel.locator('.year').textContent())[1];
   assert.equal(await same.textContent('#facts b'), odds, 'the panel and the full report agree');
   assert.equal(await same.textContent('#verdict'), await panel.locator('.verdict').textContent());
-  assert.match(await same.getAttribute('#alibaba', 'href'), /^https:\/\/www\.alibaba\.com\/trade\/search/);
+  assert.match(await same.getAttribute('#alibaba', 'href'), /^https:\/\/www\.alibaba\.com\/products\//);
   await same.close();
   for (let n = 1; n <= 9; n++) { await rest(n); assert.match(await panel.locator('.big').textContent(), /^(\$\d|Skip it|Over your budget)/, `product ${n} gets an answer`); }
   await rest(3);

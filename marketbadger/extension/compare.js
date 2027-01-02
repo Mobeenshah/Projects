@@ -123,7 +123,7 @@ globalThis.MarketBadgerCompare = (() => {
 
   /** A strip under a product on the page. It sits in its own shadow, so it can't be mistaken for Amazon's text. */
   function chip(card, listing, base, market) {
-    let host = card.querySelector(':scope > .marketbadger-chip');
+    let host = card.querySelector('.marketbadger-chip');
     const score = base && scoreProduct(listing, base);
     if (!score) { host?.remove(); return; }
     if (!host) {
@@ -131,7 +131,9 @@ globalThis.MarketBadgerCompare = (() => {
       host.attachShadow({ mode: 'open' }).append(el('style', { textContent: `${TOKENS}
         div { display: flex; align-items: center; gap: 8px; margin: 6px 4px 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: 13px/1.25 var(--sans); max-width: 330px; }
         b { flex: none; font: 800 19px/1 var(--display); padding: 5px 7px; border-radius: 7px; } .good { background: var(--goodTint); color: var(--good); } .fair { background: var(--fairTint); color: var(--fair); } .weak { background: var(--weakTint); color: var(--weak); }` }), el('div', {}, el('b'), el('span')));
-      card.append(host);
+      // Under the price, inside Amazon's own column: after it, the strip would spill onto the product below.
+      const price = card.querySelector('[data-cy="price-recipe"]') || card.querySelector('.a-price')?.closest('.a-section, .a-row');
+      if (price && price !== card) price.after(host); else card.append(host);
     }
     const { exact, short } = moneyFor(market);
     const [b, text] = host.shadowRoot.querySelector('div').children;

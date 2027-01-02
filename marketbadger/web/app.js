@@ -1,4 +1,4 @@
-import { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON, odds, maxLanded, supplierWords, supplierLink, supplierMessage, trendsLink } from '/core/index.js';
+import { judge, problem, readNiche, CATEGORIES, DEFAULTS, defaultsFor, hasRates, MARKETS, moneyFor, unitsFor, feesFrom, HORIZON, odds, maxLanded, supplierWords, supplierLink, allSuppliersLink, supplierMessage, trendsLink } from '/core/index.js';
 
 const LOOKUP = true; // the single-file demo is built with this off
 const KEY = 'marketbadger.v1';
@@ -125,8 +125,9 @@ function drawSupplier(limit = most) {
   const words = (state.words ?? supplierWords(state.form.name, { listings: state.listings })).trim();
   if (document.activeElement !== $('words')) $('words').value = words;
   const units = number(state.form.firstOrder) || 300;
-  $('alibaba').href = supplierLink(words, { most, units });
-  $('alibaba').textContent = most ? `Open verified suppliers under ${cents(most)}` : 'Open verified suppliers';
+  $('alibaba').href = supplierLink(words);
+  $('everyone').href = allSuppliersLink(words);
+  $('alibaba').textContent = 'Open verified suppliers';
   $('trends').href = trendsLink(words, state.form.market);
   $('message').textContent = supplierMessage(words || 'my product', units, MARKETS[state.form.market].country);
   for (const id of ['alibaba', 'trends']) $(id).hidden = !words;

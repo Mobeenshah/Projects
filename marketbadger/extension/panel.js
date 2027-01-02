@@ -4,7 +4,7 @@
   if (globalThis.MarketBadgerPanel) return;
   globalThis.MarketBadgerPanel = true;
 
-  const { defaultsFor, judge, maxLanded, odds, split, scoreProduct, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates, supplierWords, supplierLink, supplierMessage, trendsLink, historyLink } = MarketBadgerEngine;
+  const { defaultsFor, judge, maxLanded, odds, split, scoreProduct, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates, supplierWords, supplierLink, allSuppliersLink, supplierMessage, trendsLink, historyLink } = MarketBadgerEngine;
   const { readSearch, readProductPage, readCard, cardAt, cards } = MarketBadgerReader;
   const { el, icon, logo, dial, fonts, TOKENS } = MarketBadgerUI;
   const REST_MS = 140; // how long the pointer must rest, so passing over products does nothing
@@ -72,7 +72,9 @@
   const copied = el('button', { type: 'button', className: 'copy', onclick: copyMessage });
   const trends = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'Google Trends' });
   const history = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'Price history' });
+  const everyone = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'see all suppliers, verified or not' });
   const source = el('section', {}, el('h3', { textContent: 'Find someone to make it' }), el('label', {}, 'Supplier search words', wordsIn), copied,
+    el('p', { className: 'size' }, 'Few results? Use fewer words, or ', everyone, '.'),
     el('p', { className: 'size', textContent: '“Verified” means an inspection firm checked the company, not this product. Order a sample, and don’t copy a brand or patented design.' }),
     el('p', { className: 'links' }, 'Check demand: ', trends, history));
   const size = el('p', { className: 'size' });
@@ -196,7 +198,7 @@
     track.title = item ? `Since ${item.readings[0][0]}. Open your list` : 'Keep a daily record of its price, reviews and sales';
   }
   const supplierText = (p) => searchFor.get(p.asin) ?? supplierWords(p.title, { query: niche?.query, listings: niche?.listings });
-  const supplierFor = (p, most) => supplierLink(supplierText(p), { most, units: mine.firstOrder });
+  const supplierFor = (p) => supplierLink(supplierText(p));
   async function copyMessage() {
     try { await navigator.clipboard.writeText(supplierMessage(wordsIn.value, mine.firstOrder || 300, country)); copied.lastChild.textContent = 'Copied. Paste it to the supplier'; } catch { copied.lastChild.textContent = 'The browser didn’t allow copying'; }
   }
@@ -337,8 +339,9 @@
 
   function drawLinks() {
     const words = wordsIn.value.trim();
-    supplier.href = supplierLink(words || product.title, { most: now?.most, units: mine.firstOrder });
-    supplier.title = `Opens Alibaba for “${words}”: verified companies with protected payment${now?.most ? `, under ${exact(now.most)}` : ''}`;
+    supplier.href = supplierLink(words || product.title);
+    everyone.href = allSuppliersLink(words || product.title);
+    supplier.title = `Opens Alibaba for “${words}”: verified companies with protected payment`;
     trends.href = trendsLink(words, market);
     const past = historyLink(product.asin, market);
     history.hidden = !past;

@@ -12,7 +12,7 @@ Checked 1 January 2027 from their own pages and independent reviews. I did not h
 | Fees and profit per unit | Yes | Yes | Yes, including ads, with a cost slider |
 | **The most to pay a supplier, on your budget** | Not found | Not found | **Yes** |
 | **Odds over a first year** | Not found | Not found | **Yes**, not yet checked against real launches |
-| Suppliers | Import records, US | Matches from Alibaba, filtered inside the plugin | Opens Alibaba's own search with verified, protected payment, price and order size set |
+| Suppliers | Import records, US | Matches from Alibaba, filtered inside the plugin | Opens Alibaba's own search with verified and protected payment set |
 | Price, rank and sales history | Yes | Yes | **No.** Link to Keepa, plus your own daily tracking |
 | Keyword volumes | Yes | Yes | **No.** Link to Google Trends |
 | Database of products to browse | Yes | Yes | **No** |

@@ -190,12 +190,17 @@ test('the score rewards sales with few reviews, and never outruns the margin', (
 });
 
 test('supplier searches drop the brand and ask for verified companies only', () => {
-  const rivals = ['imarku Chef Knife, 8 inch Kitchen Knife', 'Babish German Steel Chef Knife', 'KEEMAKE Japanese Kitchen Knife'].map((title) => ({ title }));
-  const title = 'HOSHANHO Japanese Chef Knife 8 Inch, Professional High Carbon Steel Kitchen Knife';
-  assert.equal(supplierWords(title, { query: 'chef knife', listings: rivals }), 'chef knife kitchen');
-  assert.equal(supplierWords(title), 'japanese chef knife carbon steel');
-  assert.equal(supplierWords('BAMBOO DRAWER DIVIDERS'), 'bamboo drawer dividers');
-  const url = new URL(supplierLink('chef knife', { most: 9.09, units: 300 }));
-  assert.equal(url.host, 'www.alibaba.com');
-  assert.deepEqual(Object.fromEntries(url.searchParams), { SearchText: 'chef knife', assessmentCompany: 'true', ta: 'y', pricet: '9.09', moqt: '300' });
+  const named = {
+    'Umite Chef 7QT 26Pcs Large Mixing Bowls with Lids Set, Stainless Steel Kitchen Bowls': 'stainless steel mixing bowls',
+    'HOSHANHO Japanese Chef Knife 8 Inch, Professional High Carbon Steel Kitchen Knife': 'carbon steel japanese chef knife',
+    'Ninja Professional Blender, 1000W, Total Crushing Tech, 72oz Pitcher, BL610': 'blender',
+    'Gaiam Essentials Thick Yoga Mat Fitness & Exercise Mat with Easy-Cinch Carrier Strap': 'yoga mat',
+    'Dog Bed for Large Dogs, Orthopedic Memory Foam': 'memory foam dog bed',
+    'LED Strip Lights 50ft, Bluetooth App Control': 'led strip lights',
+    'BAMBOO DRAWER DIVIDERS': 'bamboo drawer dividers',
+  };
+  for (const [title, words] of Object.entries(named)) assert.equal(supplierWords(title), words);
+  assert.equal(supplierWords('Umite Chef Large Mixing Bowls with Lids', { query: 'mixing bowls' }), 'mixing bowls');
+  assert.equal(supplierWords('Stainless Steel, 12 inch', { query: 'ruler' }), 'ruler', 'a material alone never names a product');
+  assert.equal(supplierLink('50/50 Chef knife'), 'https://www.alibaba.com/products/50_50_chef_knife.html?assessmentCompany=true&ta=y');
 });

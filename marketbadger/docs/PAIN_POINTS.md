@@ -17,7 +17,7 @@ Researched 24 and 31 December 2026. "Strength" is how often and how recently sel
 | 9 | Everyone finds the same products | Medium | Show how many others checked the same niche | Needs accounts |
 | 10 | Keyword volumes differ widely from Amazon's | Medium | Show a range and its source | Next, needs paid data |
 | 11 | No alerts when a rival changes price or a rank drops | Medium | Alerts on tracked products | Next, needs paid data |
-| 12 | Supplier search is US imports only, with few contact details | Medium | One click opens Alibaba's verified suppliers with your price limit set. Later: recent shipments | Link **done**, shipments need paid data |
+| 12 | Supplier search is US imports only, with few contact details | Medium | One click opens Alibaba's verified suppliers for that product. Later: recent shipments | Link **done**, shipments need paid data |
 | 13 | Opportunity Score doesn't warn about patents or explain itself | Weak to medium | Every verdict lists its reasons; add a patent checklist | Reasons **done** |
 | 14 | Own sales, ads and profit dashboards showing wrong figures | Medium | Read the report you download from Amazon, and show how each total was made | Later |
 | 15 | Too many tools for a solo seller | Medium | One panel, one answer | **Done** |

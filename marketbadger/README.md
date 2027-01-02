@@ -30,7 +30,7 @@ Open http://127.0.0.1:4173. In Chrome or Edge, the install icon in the address b
 | Pay up to | The highest delivered cost per unit that still gives good odds on your budget |
 | Cost slider | What you keep from each sale, and whether the numbers are strong, tight or to be skipped |
 | Check before you order | What is assumed and still has to be confirmed. It never changes the answer about the money |
-| Find verified suppliers | Opens Alibaba with Verified Supplier, Trade Assurance, your price limit and your order size filled in |
+| Find verified suppliers | Opens Alibaba with its Verified Supplier and Trade Assurance filters on |
 | Compare | The whole search in one table: sort, untick products that aren't rivals, export. The toolbar button opens it too |
 | Track | Keeps price, reviews and sales in your browser with no limit, and exports |
 | Full report | Opens inside the plugin. Nothing else has to be running |
