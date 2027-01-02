@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MarketBadger",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Point at a product on Amazon: see its score, what to pay a supplier, what you keep from each sale, and who could make it.",
   "minimum_chrome_version": "111",
   "permissions": [

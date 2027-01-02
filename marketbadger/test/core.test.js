@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded, odds, scoreProduct, scoreNiche, split, supplierWords, supplierLink, MARKETS, marketOf, moneyFor, fromMetric } from '../core/index.js';
+import { fulfilmentFee, referralFee, sizeTier, feeCategory, badgeRange, parseBadge, readNiche, simulateLaunch, judge, problem, maxLanded, odds, scoreProduct, explain, scoreNiche, split, supplierWords, supplierLink, MARKETS, marketOf, moneyFor, fromMetric } from '../core/index.js';
 
 const box = (length, width, height, weight) => ({ length, width, height, weight });
 
@@ -59,7 +59,7 @@ test('the answer is about the money; what is unconfirmed is listed beside it', (
   assert.equal(guess.code, 'dig');
   assert.ok(guess.reasons.some((r) => r.level === 'gap' && /in writing/.test(r.text)));
   const cheap = judge({ ...idea, price: 35.99, landed: 1, landedIsQuote: false, budget: 5000, firstOrder: 300, entrant: { low: 30, high: 300 }, listings: [] });
-  assert.equal(cheap.label, 'Strong numbers', 'a $1 cost can not come back as doubtful money');
+  assert.equal(cheap.label, 'Good if it sells', 'a $1 cost can not come back as doubtful money');
   assert.match(cheap.reasons.filter((r) => r.level === 'gap').map((r) => r.text).join(' '), /very little.*30 to 300 a month/);
   assert.deepEqual([odds(1), odds(0.8), odds(0)], ['over 95%', '80%', 'under 5%']);
 });
@@ -183,6 +183,9 @@ test('the score rewards sales with few reviews, and never outruns the margin', (
   assert.ok(score(39, 2000, 800) > score(39, 100, 800));
   assert.ok(score(12, 5000, 20) <= 3, 'a $12 item has nothing left after fees and ads');
   assert.equal(scoreProduct({ price: null, badge: 500 }, p), null);
+  const best = { price: 41.99, badge: null, reviews: 131339, rank: { place: 1, where: 'Sports & Outdoors', list: true } };
+  assert.ok(scoreProduct(best, p).demand >= 9, 'a best seller sells well, badge or not');
+  assert.deepEqual(explain(best, scoreProduct(best, p)).map((x) => x.text).slice(0, 2), ['Sells well', 'Hard to rival']);
   const n = scoreNiche(listings.map((l) => ({ ...l, price: 39 })), p);
   assert.ok(n.score > 0 && n.score <= 10 && n.newcomers === 3);
   const s = split({ ...p, price: 39, landed: 8 });
@@ -191,7 +194,9 @@ test('the score rewards sales with few reviews, and never outruns the margin', (
 
 test('supplier searches drop the brand and ask for verified companies only', () => {
   const named = {
-    'Umite Chef 7QT 26Pcs Large Mixing Bowls with Lids Set, Stainless Steel Kitchen Bowls': 'stainless steel mixing bowls',
+    'Umite Chef 7QT 26Pcs Large Mixing Bowls with Lids Set, Stainless Steel Kitchen Bowls': 'stainless steel mixing bowls with lids',
+    'Owala FreeSip Insulated Stainless Steel Water Bottle with Straw for Sports and Travel, BPA-Free, 24oz, Foggy Tide': 'stainless steel insulated water bottle with straw',
+    'OurPeace Compact Walking Pad Treadmill with Handle Bar and Incline for Home | 3.5HP': 'walking pad treadmill with handle bar',
     'HOSHANHO Japanese Chef Knife 8 Inch, Professional High Carbon Steel Kitchen Knife': 'carbon steel japanese chef knife',
     'Ninja Professional Blender, 1000W, Total Crushing Tech, 72oz Pitcher, BL610': 'blender',
     'Gaiam Essentials Thick Yoga Mat Fitness & Exercise Mat with Easy-Cinch Carrier Strap': 'yoga mat',

@@ -91,7 +91,8 @@ export function judge(input, { advice = true } = {}) {
   const add = (level, text) => reasons.push({ level, text });
 
   const finish = (code, extra = {}) => ({
-    code, label: LABELS[code], reasons, niche, unit, entrant, launch: null, flips: [], ...extra,
+    // With an assumed sales range, the numbers are only as good as that range.
+    code, label: code === 'dig' && input.entrant ? 'Good if it sells' : LABELS[code], reasons, niche, unit, entrant, launch: null, flips: [], ...extra,
   });
 
   if (!entrant) {

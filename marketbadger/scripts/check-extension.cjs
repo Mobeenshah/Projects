@@ -25,13 +25,15 @@ const pages = {
   'www.amazon.de': abroad(goods, (n) => `${comma(n, '.')}\u00a0€`, (b) => `${b}+ Mal im letzten Monat gekauft`, (r) => `(${comma(r, '.').slice(0, -3)})`),
   'www.amazon.co.jp': abroad(goods, (n) => `￥${Math.round(n * 160).toLocaleString('en-US')}`, (b) => `過去1か月で ${b >= 10000 ? `${b / 10000}万` : b}点以上購入されました`, (r) => `(${r.toLocaleString('en-US')})`),
 };
+// A list of best sellers: the stars and the number of reviews share one link, and no sales are shown.
+const best = `<html><head><link rel="icon" href="data:,"></head><body style="margin:0;min-width:1100px"><h1>Best Sellers in Sports &amp; Outdoors</h1><div style="display:grid;grid-template-columns:repeat(3,1fr)">${[['Owala FreeSip Insulated Stainless Steel Water Bottle with Straw for Sports and Travel, BPA-Free, 24oz, Foggy Tide', '131,339', '41.99'], ['OurPeace Compact Walking Pad Treadmill with Handle Bar and Incline for Home | 3.5HP', '151', '159.99'], ['Gritin Resistance Bands, Set of 5', '212', '14.99']].map(([t, r, p], i) => `<div id="gridItemRoot" style="height:430px"><span class="zg-bdg-text">#${i + 1}</span><div id="B0BBBBBBB${i + 1}" data-asin="B0BBBBBBB${i + 1}" class="p13n-sc-uncoverable-faceout"><a href="/x/dp/B0BBBBBBB${i + 1}"><img alt="${t}" width="200" height="250" src="https://m.media-amazon.com/images/I/61abc._AC_UL300_SR300,200_.jpg"></a><a href="/x/dp/B0BBBBBBB${i + 1}"><span><div>${t}</div></span></a><div class="a-icon-row"><a class="a-link-normal" href="/product-reviews/B0BBBBBBB${i + 1}/ref=zg_bs" aria-label="4.6 out of 5 stars, ${r} ratings"><i class="a-icon"><span class="a-icon-alt">4.6 out of 5 stars</span></i><span class="a-size-small">${r}</span></a></div><span class="_cDEzb_p13n-sc-price_3mJ9Z">$${p}</span></div></div>`).join('')}</div></body></html>`;
 const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="prodDetails">.*<\/div>/, '<div id="prodDetails"><table><tr><th>Dimensions du colis</th><td>25,5 x 18 x 4 cm; 300 grammes</td></tr></table></div>').replace('400+ bought in past month', 'Plus de 400 achetés au cours du mois dernier');
 
 (async () => {
   const c = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true, args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
   await c.route(/^https:\/\/www\.amazon\./, (r) => {
     const { host, pathname } = new URL(r.request().url());
-    return r.fulfill({ contentType: 'text/html', body: !pathname.includes('/dp/') ? pages[host] : host.endsWith('.ca') ? frenchProduct : prod });
+    return r.fulfill({ contentType: 'text/html', body: /zgbs/.test(pathname) ? best : !pathname.includes('/dp/') ? pages[host] : host.endsWith('.ca') ? frenchProduct : prod });
   });
   await c.route('https://shop.test/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>Another shop</p>' }));
   const m = await c.newPage();
@@ -252,6 +254,21 @@ const frenchProduct = prod.replace('$1,234.50', '46,99 $').replace(/<div id="pro
   seen = await visit('www.amazon.co.jp', 1);
   assert.match(seen.facts, /3,000 to 3,999/);
   assert.match(seen.under, /¥7,518/);
+
+  // Best sellers: real reviews, its place, why the score is what it is, and supplier words that keep the straw.
+  await shop.goto('https://www.amazon.com/Best-Sellers-Sports-Outdoors/zgbs/sporting-goods');
+  await shop.locator('[data-asin="B0BBBBBBB1"]').hover();
+  await panel.locator('.big').waitFor();
+  assert.match(await panel.locator('.under').textContent(), /\$41\.99 · 131,339 reviews/);
+  assert.match(await panel.locator('.facts').textContent(), /See its page.*#1 in Sports & Outdoors/);
+  assert.match(await panel.locator('.why').textContent(), /Sells well.*Hard to rival/);
+  assert.match(await panel.locator('.todo').textContent(), /131,339 reviews, which a new listing can’t match/);
+  assert.equal(await panel.locator('#words').inputValue(), 'stainless steel insulated water bottle with straw');
+  assert.match(await panel.locator('a', { hasText: 'search the full Amazon title' }).getAttribute('href'), /Owala\+FreeSip/);
+  assert.equal(await panel.locator('a', { hasText: 'open its picture' }).getAttribute('href'), 'https://m.media-amazon.com/images/I/61abc.jpg');
+  const third = await shop.locator('[data-asin="B0BBBBBBB3"]').boundingBox();
+  assert.ok(third.x + third.width <= (await panel.boundingBox()).x + 1, 'the panel covers no product');
+  if (process.argv[9]) { await shop.screenshot({ path: process.argv[8] }); await panel.locator('#words').scrollIntoViewIfNeeded(); await shop.screenshot({ path: process.argv[9] }); }
 
   assert.deepEqual(errs, []);
   await c.close();

@@ -38,7 +38,7 @@ Ordered by how useful each gap is to you.
 ### 1. It doesn't make the decision
 A seller on r/AmazonFBA (post 1ttvwq6) wrote: "5 months in and i've realised my research tools tell me everything except whether to actually buy." They wanted to know whether *they* could win with what they had to spend.
 
-**MarketBadger:** starts from your budget, first order and supplier cost, then answers *Strong numbers*, *Tight numbers* or *Skip it*, says why, and shows what would change the answer.
+**MarketBadger:** starts from your budget, first order and supplier cost, then answers *Strong numbers* (*Good if it sells* when the demand is only assumed), *Tight numbers* or *Skip it*, says why, and shows what would change the answer.
 
 ### 2. Estimates look more certain than they are
 Amazon doesn't publish unit sales, so every tool estimates. Jungle Scout shows one exact-looking number.

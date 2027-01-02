@@ -35,14 +35,36 @@ globalThis.MarketBadgerReader = (() => {
   const CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
   const ANY_PRODUCT = '[data-asin]:not([data-asin=""])';
 
+  /** The number of reviews. Lists of best sellers put it in one link with the stars: "4.6 out of 5 stars 131,339". */
+  function reviewsOf(card) {
+    const links = [...card.querySelectorAll('a[href*="customerReviews"], a[href*="product-reviews"]')];
+    const alone = links.flatMap((a) => [a, ...a.querySelectorAll('span')]).find((n) => /^\(?\d[\d.,\s]*\p{L}{0,4}\.?\)?$/u.test(text(n)) && !n.matches('.a-icon-alt'));
+    if (alone) return number(text(alone));
+    const label = links.map((a) => a.getAttribute('aria-label') || '').map((t) => /stars?,\s*([\d,]+) rating/.exec(t)).find(Boolean);
+    if (label) return number(label[1]);
+    const old = first(card, ['[data-cy="reviews-block"] a[href*="customerReviews"]', 'a[href*="customerReviews"]', '.s-underline-text']);
+    return old && !/product-reviews/.test(old.getAttribute('href') || '') ? number(text(old)) : null;
+  }
+
+  const onBestSellers = () => /\/(zgbs|bestsellers|Best-Sellers[^/]*)(\/|$)/i.test(location.pathname);
+  /** Its place in the open list of best sellers. */
+  function placeOf(card) {
+    if (!onBestSellers()) return null;
+    const cell = card.closest('#gridItemRoot, [id^="p13n-asin-index"], .zg-grid-general-faceout, li') || card;
+    const place = number(text(cell.querySelector('.zg-bdg-text') || card.querySelector('.zg-bdg-text')));
+    const where = /^.*?Best Sellers in (.{2,50})$/.exec(text(document.querySelector('h1')))?.[1];
+    return place ? { place, where: where || 'this list', list: true } : null;
+  }
+
   function readCard(card) {
-    const reviews = first(card, ['[data-cy="reviews-block"] a[href*="customerReviews"]', 'a[href*="customerReviews"]', '.s-underline-text']);
+    const rank = placeOf(card);
     return {
       asin: card.dataset.asin,
       title: text(first(card, ['h2'])) || card.querySelector('img[alt]')?.alt.trim() || '',
       price: number(text(first(card, ['.a-price:not(.a-text-price) .a-offscreen', '.a-price .a-offscreen', '.a-price:not(.a-text-price) [aria-hidden="true"]', '[class*="p13n-sc-price"]']))),
-      reviews: reviews ? number(text(reviews)) : null,
+      reviews: reviewsOf(card),
       badge: badge(card),
+      ...(rank ? { rank } : {}),
     };
   }
 
@@ -119,5 +141,5 @@ globalThis.MarketBadgerReader = (() => {
     return all.length ? { query: new URLSearchParams(location.search).get('k') || '', ads, listings: all.slice(0, 20), all } : null;
   }
 
-  return { number, cards, readSearch, readProductPage, readCard, cardAt };
+  return { number, cards, onBestSellers, readSearch, readProductPage, readCard, cardAt };
 })();

@@ -4,8 +4,8 @@
   if (globalThis.MarketBadgerPanel) return;
   globalThis.MarketBadgerPanel = true;
 
-  const { defaultsFor, judge, maxLanded, odds, split, scoreProduct, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates, supplierWords, supplierLink, allSuppliersLink, supplierMessage, trendsLink, historyLink } = MarketBadgerEngine;
-  const { readSearch, readProductPage, readCard, cardAt, cards } = MarketBadgerReader;
+  const { defaultsFor, judge, maxLanded, odds, split, scoreProduct, explain, readNiche, badgeRange, problem, feeCategory, CATEGORIES, MARKETS, marketOf, keyFor, localise, moneyFor, unitsFor, fromMetric, feesFrom, hasRates, supplierWords, supplierLink, allSuppliersLink, supplierMessage, trendsLink, historyLink } = MarketBadgerEngine;
+  const { readSearch, readProductPage, readCard, cardAt, cards, onBestSellers } = MarketBadgerReader;
   const { el, icon, logo, dial, fonts, TOKENS } = MarketBadgerUI;
   const REST_MS = 140; // how long the pointer must rest, so passing over products does nothing
   const LEAVE_MS = 600; // on pages without reserved room, how long it stays after the pointer leaves
@@ -53,6 +53,7 @@
   const big = el('strong', { className: 'big' });
   const small = el('p', { className: 'small' });
   const slab = el('section', { className: 'slab' }, el('div', {}, over, big, small), ring.node);
+  const why = el('ul', { className: 'why' });
   const facts = el('dl', { className: 'facts' });
   const landed = el('input', { id: 'landed', type: 'number', min: '0', step: '0.01', inputMode: 'decimal' });
   const slide = el('input', { id: 'slide', type: 'range', min: '0', step: '0.01', ariaLabel: 'Landed cost per unit' });
@@ -72,9 +73,14 @@
   const copied = el('button', { type: 'button', className: 'copy', onclick: copyMessage });
   const trends = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'Google Trends' });
   const history = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'Price history' });
+  const wholeTitle = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'search the full Amazon title' });
   const everyone = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'see all suppliers, verified or not' });
+  const shot = el('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'open its picture' });
+  const closest = el('p', { className: 'size' }, 'For the closest match, ', shot, ', save it, and drop it on the camera in Alibaba’s search box.');
+  const money = el('p', { className: 'size' });
   const source = el('section', {}, el('h3', { textContent: 'Find someone to make it' }), el('label', {}, 'Supplier search words', wordsIn), copied,
-    el('p', { className: 'size' }, 'Few results? Use fewer words, or ', everyone, '.'),
+    money, closest,
+    el('p', { className: 'size' }, 'Not right? Change the words, ', wholeTitle, ', or ', everyone, '.'),
     el('p', { className: 'size', textContent: '“Verified” means an inspection firm checked the company, not this product. Order a sample, and don’t copy a brand or patented design.' }),
     el('p', { className: 'links' }, 'Check demand: ', trends, history));
   const size = el('p', { className: 'size' });
@@ -93,7 +99,7 @@
   const full = el('a', { className: 'btn full', target: '_blank', rel: 'noopener' }, icon('chart'), 'Full report');
   const track = el('button', { type: 'button', className: 'track', onclick: toggleTrack }, icon('star'), el('span'));
   const welcome = el('section', { className: 'welcome' }, el('strong', { textContent: 'Point at any product' }), el('p', { textContent: 'You’ll see its score, the most you should pay a supplier for it, and what you would keep from each sale.' }));
-  const body = el('div', { className: 'body' }, el('div', { className: 'item' }, photo, el('div', {}, title, under)), slab, facts, cost, checks, source, settings);
+  const body = el('div', { className: 'body' }, el('div', { className: 'item' }, photo, el('div', {}, title, under)), slab, why, facts, cost, checks, source, settings);
   const foot = el('footer', {}, supplier, el('div', {}, compare, full, track));
   const close = el('button', { type: 'button', className: 'close', ariaLabel: 'Hide MarketBadger', title: 'Hide', onclick: () => setHidden(true) }, icon('close'));
   const panel = el('aside', { ariaLabel: 'MarketBadger', hidden: true }, el('header', {}, logo(), el('b', { textContent: 'MarketBadger' }), close), welcome, body, foot);
@@ -115,7 +121,8 @@
     .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.3; } .under { color: var(--soft); font-size: 13px; }
     .slab { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--ink); color: #fff; } .slab.no { background: var(--weak); }
     .over { display: block; font-size: 14px; } .over:empty { display: none; } .big { display: block; font: 800 50px/.95 var(--display); letter-spacing: -.01em; margin: 1px 0 4px; } .big.long { font-size: 33px; } .slab .small { font-size: 13px; line-height: 1.35; color: #ddd6d2; } .slab.no .small { color: #fff; }
-    .facts { display: grid; grid-template-columns: 1fr 1fr; } .facts div { padding: 10px 16px; border-bottom: 1px solid var(--line); } .facts div:nth-child(even) { border-left: 1px solid var(--line); } .facts div:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; }
+    .why { list-style: none; padding: 9px 16px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); } .why:empty { display: none; } .why li { display: flex; align-items: center; gap: 6px; } .why li::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #b9b1ac; } .why .good::before { background: #1fb469; } .why .fair::before { background: #f0b323; } .why .weak::before { background: #d3263f; } dd a { color: var(--ink); }
+    #words { font-size: 13px; padding: 0 8px; } .size a { color: var(--ink); } .size + .size { margin-top: 7px; } .facts { display: grid; grid-template-columns: 1fr 1fr; } .facts div { padding: 10px 16px; border-bottom: 1px solid var(--line); } .facts div:nth-child(even) { border-left: 1px solid var(--line); } .facts div:last-child:nth-child(odd) { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; }
     dt { color: var(--soft); font-size: 13px; } dd { margin: 0; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
     .pay { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .pay label { font-weight: 600; } .money { display: flex; align-items: center; gap: 5px; font: 800 24px/1 var(--display); flex: none; }
     .money input::-webkit-inner-spin-button { appearance: none; } .money input { font: inherit; width: 86px; text-align: right; }
@@ -158,7 +165,7 @@
     const space = document.documentElement.clientWidth - WIDTH - 20;
     for (let turn = 0; turn < 3; turn++) {
       let right = 0;
-      for (const n of document.querySelectorAll('[data-component-type="s-search-result"], #rightCol, #centerCol')) right = Math.max(right, n.getBoundingClientRect().right + scrollX);
+      for (const n of document.querySelectorAll('[data-component-type="s-search-result"], #gridItemRoot, .zg-grid-general-faceout, #rightCol, #centerCol')) right = Math.max(right, n.getBoundingClientRect().right + scrollX);
       if (right <= space + 1 || scale <= 0.6) break;
       shrink(Math.max(0.6, scale * (space / right)));
     }
@@ -220,18 +227,20 @@
     return problem({ ...b, price: 1, landed: 1, budget: 1, firstOrder: 1 }) ? null : b;
   }
 
-  const fact = (k, v) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }));
+  const fact = (k, v) => el('div', {}, el('dt', { textContent: k }), el('dd', {}, v));
 
+  const pictureOf = (card) => (card ? card.querySelector('img.s-image, img') : document.querySelector('#landingImage, #imgTagWrapperId img'));
   function picture(card) {
     const c = photo.getContext('2d');
     c.clearRect(0, 0, 104, 104);
-    const img = card ? card.querySelector('img.s-image, img') : document.querySelector('#landingImage, #imgTagWrapperId img');
+    const img = pictureOf(card);
     photo.parentNode.classList.toggle('bare', !img?.naturalWidth);
     if (!img?.naturalWidth) return;
     const s = 104 / Math.max(img.naturalWidth, img.naturalHeight); // drawn from the copy already on the page
     try { c.drawImage(img, (104 - img.naturalWidth * s) / 2, (104 - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s); } catch { /* a broken picture */ }
   }
 
+  let hard = false; // far more reviews than a new listing can match
   let worked = { key: '', most: null }; // the slow part, kept until something it depends on changes
 
   function draw() {
@@ -249,11 +258,13 @@
     const at = known && listings.some((l) => l.asin === product.asin) ? listings.filter((l) => l.badge > product.badge).length + 1 : 0;
     title.textContent = product.title;
     under.textContent = [product.price ? exact(product.price) : 'No price shown', product.reviews != null && `${whole(product.reviews)} reviews`].filter(Boolean).join(' · ');
+    // Lists show fewer facts than the product's own page, which usually says how many were bought.
+    const elsewhere = resting && !niche?.here && /^[A-Z0-9]{10}$/.test(product.asin || '') && !document.querySelector('#productTitle');
     facts.replaceChildren(
-      fact('Sold a month', known ? `${whole(range.low)} to ${whole(range.high)}` : 'Not shown by Amazon'),
-      fact('Sales a month', known && product.price ? `${short(range.low * product.price)} to ${short(range.high * product.price)}` : 'Not known'),
+      fact('Sold a month', known ? `${whole(range.low)} to ${whole(range.high)}` : elsewhere ? el('a', { href: `${location.origin}/dp/${product.asin}`, target: '_blank', textContent: 'See its page' }) : 'Not shown by Amazon'),
+      !known && product.rank?.list ? fact('Best seller', `#${whole(product.rank.place)} in ${product.rank.where}`) : fact('Sales a month', known && product.price ? `${short(range.low * product.price)} to ${short(range.high * product.price)}` : 'Not known'),
       ...(at ? [fact('Sales place in this search', `${at} of ${listings.length}`)] : []),
-      ...(product.rank ? [fact('Best sellers rank', `${whole(product.rank.place)} in ${product.rank.where}`)] : []),
+      ...(product.rank && (known || !product.rank.list) ? [fact('Best sellers rank', `${whole(product.rank.place)} in ${product.rank.where}`)] : []),
       ...(product.amazonSells ? [fact('Sold by', 'Amazon itself, so hard to beat')] : []));
 
     const b = base(product);
@@ -284,7 +295,15 @@
     else if (most && most < product.price * 0.1) say('', 'Skip it', `It only works if a unit costs you ${exact(most)} or less, delivered.`, true);
     else if (most) say('Pay up to', exact(most), capped ? `a unit, delivered. That is all ${cash(mine.budget)} can cover for ${whole(mine.firstOrder)} units.` : 'a unit, delivered to Amazon with duty paid');
     else say('', 'Skip it', `No supplier cost gives good odds at this price with ${cash(mine.budget)} and ${whole(mine.firstOrder)} units.`, true);
-    ring.set(b && !wrong ? scoreProduct(product, b) : null);
+    const score = b && !wrong ? scoreProduct(product, b) : null;
+    ring.set(score);
+    why.replaceChildren(...(score ? explain(product, score).map((x) => el('li', { className: x.level, textContent: x.text })) : []));
+    hard = score?.ease < 3.5 && product.reviews != null;
+    money.hidden = !most;
+    money.textContent = most ? `Your limit, ${exact(most)}, is in ${MARKETS[market].currency} and includes freight and duty. Alibaba may show another currency.` : '';
+    const img = pictureOf(resting);
+    closest.hidden = !img?.src?.startsWith('https:');
+    if (!closest.hidden) shot.href = img.src.replace(/\._[^/]*_\.(\w+)$/, '.$1'); // the full-size copy
 
     cost.hidden = checks.hidden = Boolean(wrong);
     now = wrong ? null : { input, most, rough, sells, limit, pkg: input.pkg };
@@ -329,7 +348,8 @@
       : `${odds(r.launch.chanceOfProfit).replace(/^o/, 'O')} of simulated first years make money, if you sell ${whole(sells.low)} to ${whole(sells.high)} a month.`;
     todo.replaceChildren(...[
       paid > 0 && paid < product.price * 0.08 && `${exact(paid)} is very little for a ${exact(product.price)} product. Does it cover making it, freight and duty?`,
-      rough && `Demand. ${whole(sells.low)} to ${whole(sells.high)} sales a month is an assumption. ${product.badge >= 1 ? '' : 'Amazon shows no sales for this one. '}Search for this exact product to compare real rivals.`,
+      hard && `Rivals. This one has ${whole(product.reviews)} reviews, which a new listing can’t match. Make a better or different version, not a copy.`,
+      rough && `Demand. ${whole(sells.low)} to ${whole(sells.high)} sales a month is an assumption. ${product.badge >= 1 ? '' : product.rank?.list ? 'This one is a best seller, but a new listing starts from nothing. ' : 'Amazon shows no sales for this one. '}Search for this exact product to compare real rivals.`,
       'Supplier price, in writing, with freight and duty.',
       rates && !product.pkg && `Box size. This assumes ${sizeText(pkg)}. A bigger box costs more.`,
       !rough && !niche.here && `Rivals. They come from your last search, “${niche.query}”.`,
@@ -340,6 +360,7 @@
   function drawLinks() {
     const words = wordsIn.value.trim();
     supplier.href = supplierLink(words || product.title);
+    wholeTitle.href = allSuppliersLink(product.title);
     everyone.href = allSuppliersLink(words || product.title);
     supplier.title = `Opens Alibaba for “${words}”: verified companies with protected payment`;
     trends.href = trendsLink(words, market);
@@ -431,7 +452,7 @@
     addEventListener('load', place);
 
     const search = takeSearch();
-    docked = Boolean(search || document.querySelector('#productTitle'));
+    docked = Boolean(search || onBestSellers() || document.querySelector('#productTitle'));
     draw();
     drawChips();
     place();

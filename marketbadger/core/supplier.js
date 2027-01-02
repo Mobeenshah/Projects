@@ -11,6 +11,8 @@ const MATERIAL_WORDS = new Set(MATERIALS.flatMap((m) => m.split(' ')));
 // What comes after these describes the product further. The product itself has been named by then.
 const BREAK = /\s[-–—|:]\s|[,;|(\[–—]|\s(?:with|for|w|that|ideal|perfect|includes|including|compatible)\s/i;
 
+// Extras in the box. They don't change who makes the product.
+const EXTRAS = new Set('box bag case guide instructions instruction manual warranty recipe recipes book packaging carrying tools screws batteries battery accessories'.split(' '));
 const SHORT = new Set(['LED', 'USB', 'LCD', 'HDMI', 'RGB', 'UV', 'TV', 'PVC', 'DIY']); // capitals that are not a brand
 const words = (s) => (s || '').toLowerCase().match(/[\p{L}][\p{L}’'-]*/gu) || [];
 const stem = (w) => w.replace(/(?<=[a-z]{2}(?:ch|sh|x|ss))es$|(?<=[^s])s$/, '');
@@ -61,7 +63,11 @@ export function supplierWords(title, { query = '', listings = [] } = {}) {
   const kept = named(best).slice(said ? 0 : -3);
   const low = ` ${words(clean).join(' ')} `;
   const material = MATERIALS.find((m) => low.includes(` ${m} `) && !kept.some((w) => m.split(' ').includes(w)));
-  return [material, ...kept].filter(Boolean).join(' ');
+  // One feature tells this kind from its cousins: "with straw", "with lids".
+  const clause = said ? '' : /\swith\s+(.+?)(?=\s(?:and|or|for|to|in|w)\s|[,;|(&–—]|\s-\s|$)/i.exec(clean)?.[1] || '';
+  const feature = words(clause).filter((w) => !FLUFF.has(w));
+  const fits = feature.length >= 1 && feature.length <= 2 && !/\d/.test(clause) && !feature.some((w) => EXTRAS.has(w) || MATERIAL_WORDS.has(w) || kept.some((k) => stem(k) === stem(w)));
+  return [material, ...kept, ...(fits ? ['with', ...feature] : [])].filter(Boolean).join(' ');
 }
 
 /**

@@ -18,7 +18,9 @@ export function split(p) {
   return { price: p.price, amazon, tax: u.tax, returns: u.returns, ads, landed: u.landed, profit: u.beforeAds - ads };
 }
 
-const demandOf = (badge) => (badge >= 1 ? climb(badge, 30, 3000) : 0.5); // no badge: probably slow
+/** Among the first hundred best sellers: it sells well, even where Amazon doesn't show how many. */
+const ranked = (product) => product.rank?.place <= 100;
+const demandOf = (badge, top) => (badge >= 1 ? climb(badge, 30, 3000) : top ? 9 : 0.5); // no badge: probably slow
 const easeOf = (reviews) => (reviews == null ? 5 : 10 - climb(reviews, 50, 20000));
 /** Share of the price left for the supplier and for you. A tenth is hopeless, three fifths is plenty. */
 const marginOf = (p) => clamp(((split({ ...p, landed: 0 }).profit / p.price - 0.1) / 0.5) * 10);
@@ -32,9 +34,20 @@ function total(demand, ease, margin) {
 /** One product: its own sales, its own reviews and what its price leaves. Null without a price. */
 export function scoreProduct(product, p) {
   if (!(product.price > 0)) return null;
-  const s = total(demandOf(product.badge), easeOf(product.reviews), marginOf({ ...p, price: product.price }));
+  const s = total(demandOf(product.badge, ranked(product)), easeOf(product.reviews), marginOf({ ...p, price: product.price }));
   // Without any sign of sales it can't be called good.
-  return product.badge >= 1 || s.score <= 5 ? s : { ...s, score: 5, level: 'fair' };
+  return product.badge >= 1 || ranked(product) || s.score <= 5 ? s : { ...s, score: 5, level: 'fair' };
+}
+
+/** What a score is made of, in a few words each. */
+export function explain(product, s) {
+  const level = (n) => (n >= 6.5 ? 'good' : n >= 3.5 ? 'fair' : 'weak');
+  const pick = (n, words) => ({ level: level(n), text: words[['good', 'fair', 'weak'].indexOf(level(n))] });
+  return [
+    product.badge >= 1 || ranked(product) ? pick(s.demand, ['Sells well', 'Sells steadily', 'Sells slowly']) : { level: 'none', text: 'Sales not shown' },
+    product.reviews == null ? { level: 'none', text: 'Reviews not shown' } : pick(s.ease, ['Easy to rival', 'Some rivals', 'Hard to rival']),
+    pick(s.margin, ['Good margin', 'Fair margin', 'Thin margin']),
+  ];
 }
 
 /** A whole search: the middle listing, plus whether listings with few reviews already sell. */
